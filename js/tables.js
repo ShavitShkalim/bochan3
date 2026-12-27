@@ -6,7 +6,7 @@ import { render, go } from './app.js';
 const SHEET = 'application/vnd.google-apps.spreadsheet', KANBAN = 'kanban';
 const V = { file: '', tab: '', n: 0, q: '', f: {}, sort: null, show: 150 }, tabs = {};
 export let editing = false;
-const files = () => [{ id: KANBAN, name: 'קנבן בוחן 3', fixed: ['משימות', 'רשימות'] }, ...(get('files') || []).filter(f => f.type === SHEET)];
+const files = () => [{ id: KANBAN, name: 'קנבן בוחן 3', fixed: ['משימות', 'רשימות'] }, ...(get('files') || []).filter(f => f.type === SHEET && f.name !== 'קנבן בוחן 3')];
 const t = () => V.tab && table(V.file, V.tab, V.n);
 
 async function loadTabs(file, fresh) {
