@@ -3,7 +3,7 @@ import { table, loaded, key, status, onChange } from './api.js';
 import { $, $$, esc, icon, act, change, toast, save, open, close, twice, options, NEW, face, faces, hue, empty, loading, dueText, isDate, today } from './ui.js';
 import { render } from './app.js';
 
-export const STATUS = ['לביצוע', 'בתהליך', 'ממתין', 'בוצע'], OPEN = 'פתוח', DONE = 'בוצע', MAX_TOPICS = 8;
+export const STATUS = ['לביצוע', 'בתהליך', 'ממתין', 'בוצע'], OPEN = 'פתוח', DONE = 'בוצע', MAX_TOPICS = 14;
 const LISTS = { owner: 'מבצעים', topic: 'נושאים', tag: 'תגיות' };
 const NOUN = { owner: 'שם האחראי', topic: 'שם הנושא', tag: 'שם התגית' };
 export const wants = [['kanban', 'משימות'], ['kanban', 'רשימות']];
@@ -43,7 +43,7 @@ async function addTo(kind, name) {
   name = name.trim().replace(kind === 'topic' ? /$^/ : /[\s,]+/g, ' ').trim().slice(0, kind === 'tag' ? 30 : 60);
   if (!name || list(kind).includes(name)) return name;
   if (kind === 'topic' && list('topic').length >= MAX_TOPICS) { toast(`אפשר עד ${MAX_TOPICS} נושאים`, { bad: true }); return ''; }
-  // מחיקה משאירה תא ריק באמצע הרשימה. ממלאים אותו קודם, כדי שהנושאים יישארו בשמונה השורות שהקטלוג קורא
+  // מחיקה משאירה תא ריק באמצע הרשימה. ממלאים אותו קודם, כדי שהנושאים יישארו ב-14 השורות שהקטלוג קורא
   const l = listSheet(), n = LISTS[kind], last = l.rows.findLastIndex(r => l.val(r, n)), gap = l.rows.find((r, i) => i < last && !l.val(r, n));
   if (gap) return await save(l.update(gap, { [n]: name })) ? name : '';
   return await save(l.addToList(LISTS[kind], name, kind === 'topic' ? MAX_TOPICS : 0)) ? name : '';
