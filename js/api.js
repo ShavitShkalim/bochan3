@@ -1,0 +1,143 @@
+// נתונים: סנכרון מול הגיליונות, שמירה מיידית על המסך וכתיבה בתור.
+import { API } from './config.js';
+
+const LS = { get: k => { try { return localStorage.getItem('bochan3.' + k) || ''; } catch { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem('bochan3.' + k, v) : localStorage.removeItem('bochan3.' + k); } catch { /* מצב פרטי */ } } };
+export const session = {
+  get url() { return API || LS.get('url'); }, set url(v) { LS.set('url', v); }, fixedUrl: !!API,
+  get password() { return LS.get('password'); }, set password(v) { LS.set('password', v); },
+  get who() { return LS.get('who'); }, set who(v) { LS.set('who', v); }
+};
+
+const base = new Map();       // מה שהגיע מהשרת
+const pending = [];           // שינויים שעוד לא אושרו
+let view = new Map();         // מה שמוצג: base ועליו pending
+const subs = new Set();
+export const status = { state: 'idle', at: 0, msg: '', saving: 0, errors: {} };
+export const onChange = fn => subs.add(fn);
+const emit = () => subs.forEach(f => f());
+
+export async function call(action, body = {}) {
+  let res;
+  try {
+    // text/plain: כך הדפדפן שולח בלי בקשת preflight, שהשרת של Google לא עונה עליה
+    res = await fetch(session.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, action, password: session.password, who: session.who }), signal: AbortSignal.timeout(45000) });
+  } catch { throw Object.assign(new Error('אין חיבור לשרת'), { code: 'net' }); }
+  let out;
+  try { out = await res.json(); } catch { throw Object.assign(new Error('השרת החזיר תשובה לא צפויה'), { code: 'net' }); }
+  if (!out.ok) throw Object.assign(new Error(out.msg || 'הפעולה נכשלה'), { code: out.code });
+  return out.data;
+}
+
+export const key = (file, tab) => file + '|' + tab;
+export const get = k => view.get(k)?.data;
+export const loaded = k => base.has(k);
+
+function rebuild(k) {
+  const b = base.get(k), ps = pending.filter(p => p.key === k);
+  if (!b) return;
+  if (!ps.length) { view.set(k, b); return; }
+  const data = structuredClone(b.data);
+  ps.forEach(p => { try { p.apply(data); } catch (e) { console.warn(e); } });
+  view.set(k, { h: b.h, data });
+}
+function store(k, v) { base.set(k, v); rebuild(k); }
+
+let want = () => ({ tables: [] }), timer = 0, running = null, lastWrite = 0, wait = 8000, stopped = true;
+export function watch(fn) { want = fn; }
+export function start() { stopped = false; }
+export function stop() { stopped = true; clearTimeout(timer); base.clear(); view = new Map(); pending.length = 0; }
+
+export function refresh(fresh = false) {
+  clearTimeout(timer);
+  if (running) return running.then(() => (fresh || want().tables.some(t => !base.has(key(...t))) ? refresh(fresh) : undefined));
+  running = sync(fresh).finally(() => {
+    running = null;
+    clearTimeout(timer);
+    if (!stopped && !document.hidden) timer = setTimeout(refresh, wait);
+  });
+  return running;
+}
+
+async function sync(fresh) {
+  const w = want(), t0 = Date.now(), h = k => base.get(k)?.h;
+  try {
+    const q = { tables: w.tables.map(([file, tab]) => ({ file, tab, h: h(key(file, tab)) })), fresh };
+    if (w.events) q.events = { h: h('events') };
+    if (w.files) q.files = { h: h('files') };
+    const r = await call('sync', q);
+    if (stopped) return;
+    // תשובה שיצאה לפני שמירה אחרונה כבר לא עדכנית
+    if (t0 < lastWrite || status.saving) { wait = 1500; return; }
+    const take = (k, v) => { if (v?.error) status.errors[k] = v.error; else if (v) { delete status.errors[k]; if (!v.same) store(k, { h: v.h, data: v.data }); } };
+    w.tables.forEach(([f, t], i) => take(key(f, t), r.tables?.[i]));
+    take('events', r.events); take('files', r.files);
+    Object.assign(status, { state: 'ok', at: Date.now(), msg: '' });
+    wait = 8000;
+  } catch (e) {
+    Object.assign(status, { state: e.code === 'auth' ? 'auth' : 'error', msg: e.message });
+    wait = Math.min(60000, wait * 2);
+  }
+  emit();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !stopped) refresh(); });
+addEventListener('online', () => { if (!stopped) refresh(); });
+
+let queue = Promise.resolve();
+/** שולח שינוי. apply מציג אותו מיד, והשורה חוזרת לקדמותה אם השמירה נכשלה. */
+export function write(k, action, body, apply) {
+  const p = { key: k, apply: apply || (() => {}) };
+  pending.push(p); rebuild(k); status.saving++; emit();
+  const job = queue.then(async () => {
+    try {
+      const r = await call(action, body);
+      pending.splice(pending.indexOf(p), 1);
+      if (r?.data) store(k, r); else rebuild(k);
+      Object.assign(status, { state: 'ok', at: Date.now(), msg: '' });
+      return r;
+    } catch (e) {
+      pending.splice(pending.indexOf(p), 1);
+      rebuild(k);
+      if (base.has(k)) base.get(k).h = '';
+      if (e.code === 'auth') status.state = 'auth';
+      throw e;
+    } finally {
+      lastWrite = Date.now(); status.saving--; emit();
+      if (!status.saving && !stopped) refresh();
+    }
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+addEventListener('beforeunload', e => { if (status.saving) e.preventDefault(); });
+
+// ---------- שורות בטבלה ----------
+
+/** גישה נוחה לטבלה: עמודות לפי שם (או '#3' לפי מיקום), ופעולות על שורות. */
+export function table(file, tab, n = 0) {
+  const k = key(file, tab), data = get(k), b = data?.blocks[n];
+  if (!b) return null;
+  const heads = b.cols.map(c => c.name), idx = name => heads.indexOf(name);
+  const head = { file, tab, col: b.col, heads }, find = d => d.blocks.find(x => x.col === b.col);
+  const toSet = o => Object.fromEntries(Object.entries(o).map(([name, v]) => [name[0] === '#' ? +name.slice(1) : idx(name), String(v ?? '')]).filter(([i]) => i >= 0));
+  const same = (r, row) => r.r === row.r && r.v.join('\u0001') === row.v.join('\u0001');
+  return {
+    ...b, key: k, file, tab, idx, data,
+    val: (row, name) => row.v[idx(name)] ?? '',
+    add(o) {
+      const set = toSet(o);
+      return write(k, 'row.add', { ...head, set }, d => { const t = find(d), v = heads.map((_, i) => set[i] ?? ''); t.rows.push({ r: 0, v, tmp: true }); });
+    },
+    update(row, o) {
+      const set = toSet(o);
+      for (const i in set) if (set[i] === row.v[i]) delete set[i];
+      if (!Object.keys(set).length) return Promise.resolve();
+      return write(k, 'row.update', { ...head, row: { r: row.r, v: row.v }, set }, d => { const r = find(d).rows.find(x => same(x, row)); if (r) for (const i in set) r.v[i] = set[i]; });
+    },
+    remove: row => write(k, 'row.delete', { ...head, row: { r: row.r, v: row.v } }, d => { const t = find(d); t.rows = t.rows.filter(x => !same(x, row)); }),
+    upsert(name, o) {
+      const set = toSet(o), kc = idx(name);
+      return write(k, 'row.upsert', { ...head, key: kc, set }, d => { const t = find(d); let r = t.rows.find(x => x.v[kc] === set[kc]); if (!r) t.rows.push(r = { r: 0, v: heads.map(() => '') }); for (const i in set) r.v[i] = set[i]; });
+    },
+    addToList: (name, value, max) => write(k, 'list.add', { ...head, tab, value, max, col: b.col, listCol: name }, d => { const t = find(d), i = idx(name); let r = t.rows.find(x => !x.v[i]); if (!r) t.rows.push(r = { r: 0, v: heads.map(() => '') }); r.v[i] = value; })
+  };
+}

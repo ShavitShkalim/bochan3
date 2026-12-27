@@ -1,0 +1,95 @@
+// כלים משותפים: טקסט בטוח, זמן, חלונות, הודעות, סמלים.
+export const $ = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+export const link = u => /^https:\/\//.test(u) ? esc(u) : '#';
+
+const I = {
+  home: '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>', board: '<path d="M4 4h4.5v16H4zM9.8 4h4.5v10H9.8zM15.5 4H20v13h-4.5z"/>',
+  time: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>', table: '<path d="M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14"/>',
+  files: '<path d="M3.5 6h6l2 2.5h9V19h-17z"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>', out: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+  trash: '<path d="M5 7h14M9.5 7V4h5v3M7 7l1 13h8l1-13"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
+  doc: '<path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/>', slides: '<path d="M3.5 5h17v12h-17zM9 21h6M12 17v4"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/>',
+  up: '<path d="m7 14 5-5 5 5"/>', down: '<path d="m7 10 5 5 5-5"/>', sync: '<path d="M19 8a8 8 0 0 0-14-1M5 3v4h4M5 16a8 8 0 0 0 14 1M19 21v-4h-4"/>'
+};
+export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
+
+// ---------- זמן, תמיד לפי שעון ישראל ----------
+const fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' });
+export const now = () => fmt.format(new Date());                         // 2027-01-07 21:30
+export const today = () => now().slice(0, 10);
+export const ms = s => Date.parse(s.slice(0, 10) + 'T' + (s.slice(11, 16) || '00:00') + ':00Z');
+export const iso = t => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
+export const hm = s => s.slice(11, 16);
+const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+export const dayName = s => DAYS[new Date(ms(s)).getUTCDay()];
+export const dm = s => /^\d{4}-\d{2}-\d{2}/.test(s) ? +s.slice(8, 10) + '.' + +s.slice(5, 7) : s;
+export const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
+export function dueText(s) {
+  if (!isDate(s)) return s;
+  const d = Math.round((ms(s) - ms(today())) / 864e5);
+  return d === 0 ? 'היום' : d === 1 ? 'מחר' : d === -1 ? 'אתמול' : d < 0 ? `באיחור ${-d} ימים` : d < 7 ? 'יום ' + dayName(s) : dm(s);
+}
+export function span(min) {
+  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  return h ? (h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : h + ' שעות') + (m ? ` ו-${m} דק׳` : '') : m + ' דק׳';
+}
+export function ago(s) {
+  const m = Math.max(0, (ms(now()) - ms(s)) / 6e4);
+  return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${Math.round(m)} דק׳` : s.slice(0, 10) === today() ? hm(s) : dm(s) + (hm(s) ? ' ' + hm(s) : '');
+}
+
+// ---------- פעולות על לחיצה ושינוי ----------
+const acts = {}, changes = {};
+export const act = o => Object.assign(acts, o);
+export const change = o => Object.assign(changes, o);
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && acts[el.dataset.act]) acts[el.dataset.act](el, e); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-ch]'); if (el && changes[el.dataset.ch]) changes[el.dataset.ch](el, e); });
+document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && changes[el.dataset.in]) changes[el.dataset.in](el, e); });
+document.addEventListener('submit', e => { e.preventDefault(); const el = e.target; if (acts[el.dataset.submit]) acts[el.dataset.submit](el, e); });
+
+// ---------- הודעה קצרה ----------
+let tt;
+export function toast(msg, o) {
+  o = o || {};
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${o.undo ? '<button>ביטול הפעולה</button>' : ''}`;
+  t.className = 'on' + (o.bad ? ' bad' : '');
+  if (o.undo) $('button', t).onclick = () => { t.className = ''; o.undo(); };
+  clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, o.bad || o.undo ? 8000 : 3000);
+}
+/** מריץ שמירה ומראה הודעה אם נכשלה. */
+export const save = (p, msg, o) => p.then(r => { if (msg) toast(msg, o); return r; }, e => { toast(e.message, { bad: true }); });
+
+// ---------- חלון ----------
+export function open(title, body, wide) {
+  const d = $('#dlg');
+  d.className = wide ? 'wide' : '';
+  d.innerHTML = `<div class="dh"><h2 id="dlg-h">${esc(title)}</h2><button class="ic" data-act="close" aria-label="סגירה">${icon('x')}</button></div>${body}`;
+  if (!d.open) d.showModal();
+  return d;
+}
+export const close = () => $('#dlg').open && $('#dlg').close();
+act({ close });
+$('#dlg').addEventListener('mousedown', e => { if (e.target === e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); } });
+
+/** אישור לפני מחיקה, בתוך הכפתור עצמו: לחיצה ראשונה שואלת, שנייה מבצעת. */
+export function twice(btn, fn) {
+  if (btn.dataset.sure) return fn();
+  const was = btn.innerHTML;
+  btn.dataset.sure = 1; btn.textContent = 'למחוק? לחיצה נוספת מאשרת'; btn.classList.add('danger');
+  setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.innerHTML = was; btn.classList.remove('danger'); } }, 4000);
+}
+
+export const NEW = '\u0001new';
+/** תפריט בחירה עם אפשרות "הוספה…". */
+export const options = (list, cur, o = {}) => (o.empty != null ? `<option value="">${esc(o.empty)}</option>` : '')
+  + [...new Set([...list, ...(cur && !list.includes(cur) ? [cur] : [])])].map(x => `<option${x === cur ? ' selected' : ''} value="${esc(x)}">${esc(x)}</option>`).join('')
+  + (o.add ? `<option value="${NEW}">הוספה…</option>` : '');
+
+const HUES = ['#2f6b4f', '#b8480a', '#2b5d86', '#7a4a8c', '#8a6a12', '#a03050', '#28717a', '#5b5f9e'];
+export const hue = s => { let h = 8; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return HUES[(h >>> 13) % HUES.length]; };
+export const face = n => n ? `<span class="face" style="background:${hue(n)}" title="${esc(n)}">${esc([...n][0])}</span>` : '<span class="face none" title="ללא אחראי">?</span>';
+export const empty = (t, p = '') => `<div class="empty"><b>${esc(t)}</b>${p ? `<p>${esc(p)}</p>` : ''}</div>`;
+export const loading = '<div class="empty"><span class="spin"></span><p>טוען מהגיליון</p></div>';
