@@ -13,7 +13,8 @@ el.className = 'mp';
 el.innerHTML = `<div class="mp-map" dir="ltr" role="application" aria-label="מפה"></div><section class="mp-side" aria-label="זירות"></section>
 <div class="mp-btns"><button data-act="mzoom" data-d="1" aria-label="התקרבות" title="התקרבות">${icon('plus')}</button><button data-act="mzoom" data-d="-1" aria-label="התרחקות" title="התרחקות">${icon('minus')}</button><button data-act="mhome" aria-label="חזרה לתצוגה המלאה" title="חזרה לתצוגה המלאה">${icon('target')}</button>${document.fullscreenEnabled ? `<button data-act="mfull" aria-label="מסך מלא" title="מסך מלא">${icon('full')}</button>` : ''}</div><div class="mp-msg" role="status"></div>`;
 const side = $('.mp-side', el), msg = $('.mp-msg', el);
-let map = null, making = null, broken = '', drawn = { room: '', sig: '', area: '' }, fold = matchMedia('(max-width:700px)').matches;
+const narrow = () => matchMedia('(max-width:700px)').matches;
+let map = null, making = null, broken = '', drawn = { room: '', sig: '', area: '' }, fold = narrow();
 const views = {};     // איפה כל חמ"ל עצר, למעבר בין לשוניות
 new ResizeObserver(() => { if (map && el.isConnected) map.map.invalidateSize({ pan: false }); }).observe(el);
 
@@ -100,12 +101,12 @@ export const mapsView = {
 /** המסך היחיד של חמ"ל שנכנס עם הסיסמה שלו. */
 export const roomView = { want: () => ({ tables: [], war: room }), enter() { room = session.room; }, html: () => `<h1 class="vh">המפה של ${esc(roomName(session.room))}</h1>${HOLD}`, after: mount };
 /** יציאה: שום דבר מהחמ"ל הקודם לא נשאר על המסך. */
-export function forget() { map?.map.remove(); map = null; broken = shown = ''; drawn = { room: '', sig: '', area: '' }; side.innerHTML = msg.innerHTML = ''; for (const k in views) delete views[k]; const m = $('.mp-map', el), n = m.cloneNode(false); n.className = 'mp-map'; m.replaceWith(n); }
+export function forget() { map?.map.remove(); map = null; broken = shown = ''; fold = narrow(); drawn = { room: '', sig: '', area: '' }; side.innerHTML = msg.innerHTML = ''; for (const k in views) delete views[k]; const m = $('.mp-map', el), n = m.cloneNode(false); n.className = 'mp-map'; m.replaceWith(n); }
 
 const pick = b => { const z = zones().find(x => x.name === b.dataset.z); return z ? b.dataset.p ? z.parts.filter(p => p.id === b.dataset.p) : z.parts : []; };
 act({
   mzoom: b => map?.map.zoomIn(+b.dataset.d), mhome: () => map?.fit(null, true),
-  mfit: b => { const a = pick(b).flatMap(p => p.areas); if (map && a.some(map.has)) map.fit(a, true); if (matchMedia('(max-width:700px)').matches && data()?.all) { fold = true; draw(); } },
+  mfit: b => { const a = pick(b).flatMap(p => p.areas); if (map && a.some(map.has)) map.fit(a, true); if (narrow() && data()?.all) { fold = true; draw(); } },
   mfold: () => { fold = !fold; draw(); }, mretry: () => { broken = ''; draw(); },
   mall: () => hide(new Set()), mnone: () => hide(new Set(zones().flatMap(z => z.parts.map(p => p.id)))),
   mfull: () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()).catch(() => {}),

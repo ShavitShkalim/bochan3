@@ -151,7 +151,7 @@ export async function createMap(el) {
 
   const svg = L.svg({ pane: 'zones', padding: .4 }), veil = L.svg({ pane: 'mask', padding: 1 }), blue = L.svg({ pane: 'water', padding: .4 });
   // האגמים והימות מעל צבע הזירה, כדי שמים יישארו כחולים
-  L.polygon(D.lakes, { pane: 'water', renderer: blue, interactive: false, stroke: false, fillOpacity: 1, className: 'lake', smoothFactor: .8 }).addTo(map);
+  L.polygon(D.lakes, { pane: 'water', renderer: blue, interactive: false, stroke: false, fillOpacity: 1, className: 'lake', smoothFactor: .3 }).addTo(map);
   let layers = [], mask = null, focus = null, inside = null;
   const box = shape => L.geoJSON(shape).getBounds();
   const paint = () => layers.forEach(l => l.layer.setStyle(style(l)));

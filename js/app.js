@@ -66,7 +66,7 @@ setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
 // ---------- כניסה ----------
 const known = id => ROOMS.some(r => r[0] === id) && id;
 function login(msg = '', tab) {
-  tab = known(tab) || known(location.hash.split('/')[2]) || known(LS.get('tab')) || 'hq';
+  tab = known(tab) || known(location.hash.match(/^#\/room\/(\w+)/)?.[1]) || known(LS.get('tab')) || 'hq';
   inside = false; stop(); forget(); last = ''; session.password = ''; session.room = '';
   document.body.classList.remove('room'); document.title = 'בוחן 3';
   status.state = 'idle';
