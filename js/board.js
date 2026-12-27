@@ -43,7 +43,10 @@ async function addTo(kind, name) {
   name = name.trim().replace(kind === 'topic' ? /$^/ : /[\s,]+/g, ' ').trim().slice(0, kind === 'tag' ? 30 : 60);
   if (!name || list(kind).includes(name)) return name;
   if (kind === 'topic' && list('topic').length >= MAX_TOPICS) { toast(`אפשר עד ${MAX_TOPICS} נושאים`, { bad: true }); return ''; }
-  return await save(listSheet().addToList(LISTS[kind], name, kind === 'topic' ? MAX_TOPICS : 0)) ? name : '';
+  // מחיקה משאירה תא ריק באמצע הרשימה. ממלאים אותו קודם, כדי שהנושאים יישארו בשמונה השורות שהקטלוג קורא
+  const l = listSheet(), n = LISTS[kind], last = l.rows.findLastIndex(r => l.val(r, n)), gap = l.rows.find((r, i) => i < last && !l.val(r, n));
+  if (gap) return await save(l.update(gap, { [n]: name })) ? name : '';
+  return await save(l.addToList(LISTS[kind], name, kind === 'topic' ? MAX_TOPICS : 0)) ? name : '';
 }
 /** שואל על שם חדש לרשימה ומחזיר אותו אחרי שנשמר. */
 function ask(kind, done) {
@@ -86,6 +89,62 @@ function pickTeam(t) {
   $('#tm-x', d).onclick = () => d.close();
   d.onclose = () => d.remove();
   d.showModal();
+}
+
+// ---------- ניהול הרשימות ----------
+const TITLES = { owner: 'אחראים', topic: 'נושאים', tag: 'תגיות' }, FIELD = { owner: 'owners', topic: 'topic', tag: 'tags' };
+/** המשימות שהשם רשום בהן. נושא נבדק בשורה עצמה, כי תת-משימה מציגה את הנושא של האב. */
+const using = (kind, name) => tasks().filter(t => kind === 'topic' ? sheet().val(t.row, COL.topic) === name : t[FIELD[kind]].includes(name));
+const inTasks = n => n === 1 ? 'משימה אחת' : n + ' משימות';
+/** מוחק שם מהרשימה ומכל המשימות. מחזיר את השמירה ופעולת ביטול. */
+function drop(kind, name) {
+  const k = FIELD[kind], l = listSheet(), n = LISTS[kind], hit = using(kind, name).map(t => ({ id: t.id, was: t[k] }));
+  const listed = list(kind).includes(name), jobs = using(kind, name).map(t => sheet().update(t.row, pack({ [k]: kind === 'topic' ? '' : t[k].filter(x => x !== name) })));
+  l.rows.filter(r => l.val(r, n) === name).forEach(r => jobs.push(listSheet().update(r, { [n]: '' })));
+  if (F[kind] === name) { F[kind] = ''; keep(); }
+  const undo = async () => {
+    if ((listed || kind === 'topic') && !await addTo(kind, name)) return;
+    hit.forEach(({ id, was }) => {
+      const t = byId(id);
+      if (!t) return;
+      if (kind === 'topic') { if (!sheet().val(t.row, COL.topic)) edit(t, { topic: name }); return; }
+      if (!t[k].includes(name)) edit(t, { [k]: was.filter(x => x !== name).join() === t[k].join() ? was : [...t[k], name] });
+    });
+  };
+  return { job: Promise.all(jobs), undo };
+}
+function manage() {
+  const d = open('ניהול רשימות', '<p class="mute">מחיקה מסירה את השם מהרשימה וגם מהמשימות שהוא רשום בהן. המשימות עצמן לא נמחקות.</p><div id="ls"></div><div id="ls-msg" role="status" hidden></div>');
+  const box = $('#ls', d), msg = $('#ls-msg', d);
+  let was = '';
+  const draw = () => {
+    if (!box.isConnected) { redraw = null; return; }
+    const ts = tasks();
+    const html = Object.keys(LISTS).map(kind => {
+      const all = [...new Set([...list(kind), ...ts.flatMap(t => kind === 'topic' ? sheet().val(t.row, COL.topic) || [] : t[FIELD[kind]])])];
+      return `<section><h3>${TITLES[kind]}</h3>${all.length ? `<ul>${all.map(x => { const c = using(kind, x).length; return `<li><span>${esc(x)}</span><small>${c ? inTasks(c) : 'לא בשימוש'}</small><button type="button" class="ic" data-del="${esc(x)}" data-kind="${kind}" aria-label="מחיקת ${esc(x)}">${icon('trash')}</button></li>`; }).join('')}</ul>` : '<p class="mute">הרשימה ריקה</p>'}<button type="button" class="txt" data-new="${kind}">${icon('plus')}הוספה</button></section>`;
+    }).join('');
+    if (html !== was) box.innerHTML = was = html;
+  };
+  const say = (text, undo) => {
+    msg.hidden = false;
+    msg.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button" class="txt">ביטול הפעולה</button>' : ''}`;
+    if (undo) $('button', msg).onclick = () => { msg.hidden = true; undo(); };
+  };
+  box.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.new) return ask(b.dataset.new, () => draw());
+    const { del: name, kind } = b.dataset, c = using(kind, name).length;
+    twice(b, () => {
+      const { job, undo } = drop(kind, name);
+      draw();
+      say(`"${name}" נמחק${c ? ` והוסר מ${c === 1 ? 'משימה אחת' : `-${c} משימות`}` : ''}`, undo);
+      job.catch(x => { say(`"${name}" לא נמחק מכל המקומות: ${x.message}`); toast(x.message, { bad: true }); });
+    }, c ? `להסיר גם מ${c === 1 ? 'משימה אחת' : `-${c} משימות`}?` : 'למחוק?');
+  };
+  redraw = draw;
+  draw();
 }
 
 // ---------- הלוח ----------
@@ -151,7 +210,7 @@ export const board = {
     }).join('')}</div>`;
   }
 };
-const head = sub => `<div class="ph"><div><h1>משימות</h1><p>${sub}</p></div><div class="act"><button data-act="copy">${icon('link')}העתקת קישור</button><button class="go" data-act="task-new">${icon('plus')}משימה חדשה</button></div></div>`;
+const head = sub => `<div class="ph"><div><h1>משימות</h1><p>${sub}</p></div><div class="act"><button data-act="lists">${icon('table')}ניהול רשימות</button><button data-act="copy">${icon('link')}העתקת קישור</button><button class="go" data-act="task-new">${icon('plus')}משימה חדשה</button></div></div>`;
 
 const withUndo = (t, o, msg) => {
   const was = Object.fromEntries(Object.keys(o).map(k => [k, t[k]]));
@@ -170,6 +229,7 @@ act({
   quick: f => { const i = $('input', f), title = i.value.trim(); if (!title) return i.focus(); i.value = ''; create({ title, ...GROUP[F.by].set(f.dataset.col) }); },
   task: el => { const t = byId(el.dataset.id); if (t && !t.row.tmp) form(t); },
   'task-new': () => form(null),
+  lists: () => { if (listSheet() && sheet()) manage(); },
   team: el => { const t = byId(el.dataset.id); if (t && !t.row.tmp) pickTeam(t); },
   copy: async () => { try { await navigator.clipboard.writeText(location.href); toast('הקישור הועתק. הסיסמה נשלחת בנפרד'); } catch { toast(location.href); } }
 });
