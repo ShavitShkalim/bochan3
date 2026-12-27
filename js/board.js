@@ -1,6 +1,6 @@
 // קנבן: המשימות מלשונית "משימות", הרשימות מלשונית "רשימות".
 import { table, loaded, key, status, onChange } from './api.js';
-import { $, $$, esc, icon, act, change, toast, save, open, close, twice, options, NEW, face, hue, empty, loading, dueText, isDate, today } from './ui.js';
+import { $, $$, esc, icon, act, change, toast, save, open, close, twice, options, NEW, face, faces, hue, empty, loading, dueText, isDate, today } from './ui.js';
 import { render } from './app.js';
 
 export const STATUS = ['לביצוע', 'בתהליך', 'ממתין', 'בוצע'], OPEN = 'פתוח', DONE = 'בוצע', MAX_TOPICS = 8;
@@ -12,16 +12,17 @@ try { Object.assign(F, JSON.parse(sessionStorage.getItem('board') || '{}')); } c
 const keep = () => { try { sessionStorage.setItem('board', JSON.stringify(F)); } catch { /* אין */ } };
 
 const sheet = () => table('kanban', 'משימות'), listSheet = () => table('kanban', 'רשימות');
+const names = s => [...new Set(s.split(/\s*,\s*/).filter(Boolean))];
 export function tasks() {
   const t = sheet();
   if (!t) return [];
   const all = t.rows.map(row => {
-    const v = n => t.val(row, n), st = v('סטטוס'), who = v('אחראי');
-    return { row, id: v('מזהה') || 'r' + row.r, title: v('משימה'), topic: v('נושא'), owner: who === OPEN ? '' : who, status: STATUS.includes(st) ? st : STATUS[0], tags: v('תגיות').split(/\s*,\s*/).filter(Boolean), due: v('תג"ב'), notes: v('הערות'), under: v(COL.parent), parent: null, subs: [] };
+    const v = n => t.val(row, n), st = v('סטטוס');
+    return { row, id: v('מזהה') || 'r' + row.r, title: v('משימה'), topic: v('נושא'), owners: names(v('אחראי')).filter(x => x !== OPEN), status: STATUS.includes(st) ? st : STATUS[0], tags: names(v('תגיות')), due: v('תג"ב'), notes: v('הערות'), under: v(COL.parent), parent: null, subs: [] };
   }).filter(x => x.title);
   // תת-משימה מצביעה על השם של משימת האב. יש רמה אחת בלבד, ומי שהאב שלה לא נמצא מוצגת כמשימה רגילה. אותו כלל כתוב בנוסחאות של הלוח בגיליון.
-  const names = new Set(all.map(x => x.title)), top = new Map();
-  const free = all.filter(x => !x.under || x.under === x.title || !names.has(x.under));
+  const titles = new Set(all.map(x => x.title)), top = new Map();
+  const free = all.filter(x => !x.under || x.under === x.title || !titles.has(x.under));
   free.forEach(x => { if (!top.has(x.title)) top.set(x.title, x); });
   all.forEach(x => { const up = !free.includes(x) && top.get(x.under); if (up) { x.parent = up; x.topic = up.topic; up.subs.push(x); } });
   return all;
@@ -34,12 +35,12 @@ export const list = kind => { const l = listSheet(), n = LISTS[kind]; return l &
 export const late = t => isDate(t.due) && t.due < today() && t.status !== 'בוצע';
 const byId = id => tasks().find(t => t.id === id);
 
-const COL = { title: 'משימה', topic: 'נושא', owner: 'אחראי', status: 'סטטוס', tags: 'תגיות', due: 'תג"ב', notes: 'הערות', parent: 'משימת אב' };
-const pack = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [COL[k], k === 'tags' ? v.join(', ') : k === 'owner' ? v || OPEN : v]));
+const COL = { title: 'משימה', topic: 'נושא', owners: 'אחראי', status: 'סטטוס', tags: 'תגיות', due: 'תג"ב', notes: 'הערות', parent: 'משימת אב' };
+const pack = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [COL[k], k === 'tags' ? v.join(', ') : k === 'owners' ? v.join(', ') || OPEN : v]));
 export const edit = (t, o) => save(sheet().update(t.row, pack(o)));
-export const create = o => save(sheet().add(pack({ status: STATUS[0], owner: '', ...o })), 'המשימה נוספה');
+export const create = o => save(sheet().add(pack({ status: STATUS[0], owners: [], ...o })), 'המשימה נוספה');
 async function addTo(kind, name) {
-  name = name.trim().replace(kind === 'tag' ? /,/g : /$^/, ' ').slice(0, kind === 'tag' ? 30 : 60);
+  name = name.trim().replace(kind === 'topic' ? /$^/ : /[\s,]+/g, ' ').trim().slice(0, kind === 'tag' ? 30 : 60);
   if (!name || list(kind).includes(name)) return name;
   if (kind === 'topic' && list('topic').length >= MAX_TOPICS) { toast(`אפשר עד ${MAX_TOPICS} נושאים`, { bad: true }); return ''; }
   return await save(listSheet().addToList(LISTS[kind], name, kind === 'topic' ? MAX_TOPICS : 0)) ? name : '';
@@ -57,34 +58,69 @@ function ask(kind, done) {
   d.showModal();
 }
 
+/** כפתורי בחירה מרובה מתוך רשימה, עם אפשרות להוסיף שם חדש. sel משתנה במקום. */
+function chips(box, kind, sel) {
+  const draw = () => { box.innerHTML = [...new Set([...list(kind), ...sel])].map(x => `<button type="button" class="chip" aria-pressed="${sel.includes(x)}" data-pick="${esc(x)}">${esc(x)}</button>`).join('') + '<button type="button" class="chip add">הוספה…</button>'; };
+  draw();
+  box.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.classList.contains('add')) return ask(kind, n => { if (n && !sel.includes(n)) sel.push(n); draw(); });
+    const x = b.dataset.pick, i = sel.indexOf(x);
+    if (i < 0) sel.push(x); else sel.splice(i, 1);
+    b.setAttribute('aria-pressed', i < 0);
+  };
+}
+function pickTeam(t) {
+  const d = document.createElement('dialog'), sel = [...t.owners];
+  d.className = 'mini';
+  d.setAttribute('aria-labelledby', 'tm-h');
+  d.innerHTML = `<form><h2 id="tm-h">מי על המשימה?</h2><p class="mute">${esc(t.title)}</p><div class="chips"></div><div class="act"><button class="go">שמירה</button><button type="button" id="tm-x">ביטול</button></div></form>`;
+  document.body.append(d);
+  chips($('.chips', d), 'owner', sel);
+  $('form', d).onsubmit = e => {
+    e.preventDefault(); e.stopPropagation(); d.close();
+    const n = byId(t.id);
+    if (n && sel.join() !== n.owners.join()) withUndo(n, { owners: sel }, sel.length ? `על המשימה: ${sel.join(', ')}` : 'המשימה ללא אחראי');
+  };
+  $('#tm-x', d).onclick = () => d.close();
+  d.onclose = () => d.remove();
+  d.showModal();
+}
+
 // ---------- הלוח ----------
 const GROUP = {
   status: { name: 'לפי סטטוס', cols: () => STATUS, set: v => ({ status: v }) },
-  owner: { name: 'לפי אחראי', cols: ts => ['', ...new Set([...list('owner'), ...ts.map(t => t.owner).filter(Boolean)])], none: 'ללא אחראי', set: v => ({ owner: v }) },
+  owner: { name: 'לפי אחראי', cols: ts => ['', ...new Set([...list('owner'), ...ts.flatMap(t => t.owners)])], none: 'ללא אחראי', set: (v, t, from) => ({ owners: !v ? [] : t ? [...new Set(t.owners.includes(from) ? t.owners.map(x => x === from ? v : x) : [...t.owners, v])] : [v] }) },
   topic: { name: 'לפי נושא', cols: ts => ['', ...new Set([...list('topic'), ...ts.map(t => t.topic).filter(Boolean)])], none: 'ללא נושא', set: v => ({ topic: v }) }
 };
-const match = t => (!F.q || [t.title, t.notes, t.owner, t.topic, ...t.tags].join(' ').includes(F.q)) && (!F.owner || (F.owner === OPEN ? !t.owner : t.owner === F.owner)) && (!F.topic || t.topic === F.topic) && (!F.tag || t.tags.includes(F.tag));
+const match = t => (!F.q || [t.title, t.notes, ...t.owners, t.topic, ...t.tags].join(' ').includes(F.q)) && (!F.owner || (F.owner === OPEN ? !t.owners.length : t.owners.includes(F.owner))) && (!F.topic || t.topic === F.topic) && (!F.tag || t.tags.includes(F.tag));
 const order = (a, b) => (isDate(a.due) ? a.due : '9') < (isDate(b.due) ? b.due : '9') ? -1 : (isDate(a.due) ? a.due : '9') > (isDate(b.due) ? b.due : '9') ? 1 : 0;
 
 /** בחלוקה לפי אחראי, תת-משימה של מישהו אחר מקבלת כרטיס משלה בעמודה שלו. */
-const apart = t => F.by === 'owner' && t.parent && t.owner && t.owner !== t.parent.owner;
+const others = t => t.owners.filter(x => !t.parent.owners.includes(x));
+const apart = t => F.by === 'owner' && t.parent && others(t).length;
+/** משימה עם כמה אחראים מופיעה בעמודה של כל אחד מהם. */
+const inCol = (t, c) => F.by !== 'owner' ? t[F.by] === c : t.parent ? others(t).includes(c) : c ? t.owners.includes(c) : !t.owners.length;
+/** העיגולים של האחראים, ולחיצה עליהם פותחת את בחירת הצוות. */
+export const team = t => `<button type="button" class="own" data-act="team" data-id="${esc(t.id)}"${t.row.tmp ? ' disabled' : ''} title="${esc(t.owners.join(', ') || 'ללא אחראי')}" aria-label="אחראים על ${esc(t.title)}: ${esc(t.owners.join(', ') || 'אין')}. שינוי">${faces(t.owners)}</button>`;
 const shown = t => t.parent ? apart(t) && match(t) : match(t) || t.subs.some(x => match(x) && !apart(x));
 const tick = (t, pre) => `<label class="tick"><input type="checkbox" id="${pre}-${esc(t.id)}" data-ch="sub-done" data-id="${esc(t.id)}"${t.status === DONE ? ' checked' : ''}${t.row.tmp ? ' disabled' : ''} aria-label="${esc(t.title)}: בוצע"></label>`;
 const meter = t => `<div class="meter"><span>${doneOf(t)} מתוך ${t.subs.length} תתי-משימות</span><i><b style="width:${doneOf(t) / t.subs.length * 100}%"></b></i></div>`;
 const pill = t => { const i = STATUS.indexOf(t.status); return i === 1 || i === 2 ? `<span class="pill p${i}">${t.status}</span>` : ''; };
 const openFirst = subs => [...subs].sort((a, b) => (a.status === DONE) - (b.status === DONE));
 const SHOW = 5;
-const subList = t => meter(t) + `<ul class="subs">${openFirst(t.subs).slice(0, SHOW).map(x => `<li class="s${STATUS.indexOf(x.status)}${x.row.tmp ? ' tmp' : ''}">${tick(x, 'sc')}<button class="ttl" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button>${pill(x)}${late(x) ? `<span class="due late">${esc(dueText(x.due))}</span>` : ''}${x.owner ? face(x.owner) : ''}</li>`).join('')}</ul>${t.subs.length > SHOW ? `<button class="txt more" data-act="task" data-id="${esc(t.id)}">עוד ${t.subs.length - SHOW}</button>` : ''}`;
+const subList = (t, n) => meter(t) + `<ul class="subs">${openFirst(t.subs).slice(0, SHOW).map(x => `<li class="s${STATUS.indexOf(x.status)}${x.row.tmp ? ' tmp' : ''}">${tick(x, 'sc' + n)}<button class="ttl" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button>${pill(x)}${late(x) ? `<span class="due late">${esc(dueText(x.due))}</span>` : ''}${x.owners.length ? faces(x.owners) : ''}</li>`).join('')}</ul>${t.subs.length > SHOW ? `<button class="txt more" data-act="task" data-id="${esc(t.id)}">עוד ${t.subs.length - SHOW}</button>` : ''}`;
 
-function card(t) {
+function card(t, n) {
   const by = F.by;
   return `<article class="card s${STATUS.indexOf(t.status)}${t.row.tmp ? ' tmp' : ''}" draggable="${!t.row.tmp}" data-id="${esc(t.id)}">
   <button class="ttl" data-act="task" data-id="${esc(t.id)}">${esc(t.title)}</button>
   ${t.parent ? `<div class="tpc">תת-משימה של ${esc(t.parent.title)}</div>` : ''}
   ${t.topic && by !== 'topic' ? `<div class="tpc"><i style="background:${hue(t.topic)}"></i>${esc(t.topic)}</div>` : ''}
   ${t.tags.length ? `<div class="tags">${t.tags.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
-  ${t.subs.length ? subList(t) : ''}
-  <div class="ft"><label class="own">${face(t.owner)}<select data-ch="task-owner" data-id="${esc(t.id)}" aria-label="אחראי על ${esc(t.title)}">${options(list('owner'), t.owner, { empty: 'ללא אחראי', add: true })}</select></label>
+  ${t.subs.length ? subList(t, n) : ''}
+  <div class="ft">${team(t)}
   ${t.due ? `<span class="due${late(t) ? ' late' : ''}">${esc(dueText(t.due))}</span>` : ''}
   ${by !== 'status' ? `<span class="pill p${STATUS.indexOf(t.status)}">${t.status}</span>` : ''}
   <label class="mv"><select data-ch="task-status" data-id="${esc(t.id)}" aria-label="סטטוס של ${esc(t.title)}">${options(STATUS, t.status)}</select></label>
@@ -96,7 +132,7 @@ export const board = {
   html() {
     if (!loaded(key(...wants[0]))) return head('') + (status.errors[key(...wants[0])] ? empty('הקנבן לא נטען', status.errors[key(...wants[0])]) : loading);
     const every = tasks(), all = every.filter(t => !t.parent), ts = every.filter(shown).sort(order), g = GROUP[F.by];
-    const cols = g.cols(every).filter(c => c || F.by === 'status' || ts.some(t => !t[F.by]) || F.by === 'owner');
+    const cols = g.cols(every).filter(c => c || F.by === 'status' || F.by === 'owner' || ts.some(t => !t[F.by]));
     const filtered = F.q || F.owner || F.topic || F.tag;
     return head(filtered ? `${ts.length} מתוך ${all.length} משימות` : `${all.filter(t => t.status !== 'בוצע').length} משימות פתוחות`) + `
     <div class="tools">
@@ -107,11 +143,11 @@ export const board = {
       <select id="fg" data-ch="bf" data-k="tag" aria-label="סינון לפי תגית" class="${F.tag ? 'on' : ''}">${options(list('tag'), F.tag, { empty: 'כל התגיות', add: true })}</select>
       ${filtered ? '<button class="txt" data-act="bclear">ניקוי הסינון</button>' : ''}
     </div>
-    <div class="board" data-keep="board">${cols.map(c => {
-      const mine = ts.filter(t => t[F.by] === c), si = STATUS.indexOf(c);
+    <div class="board" data-keep="board">${cols.map((c, n) => {
+      const mine = ts.filter(t => inCol(t, c)), si = STATUS.indexOf(c);
       return `<section class="col${F.by === 'status' ? ' c' + si : ''}" data-col="${esc(c)}"><h2>${F.by === 'owner' ? face(c) : F.by === 'topic' && c ? `<i class="dot" style="background:${hue(c)}"></i>` : ''}<span>${esc(c || g.none)}</span><b>${mine.length}</b></h2>
       <form data-submit="quick" data-col="${esc(c)}"><input id="qa-${esc(c) || 'none'}" data-draft placeholder="משימה חדשה" aria-label="משימה חדשה, ${esc(c || g.none)}" maxlength="200" autocomplete="off"><button class="ic" aria-label="הוספה">${icon('plus')}</button></form>
-      <div class="cards">${mine.map(card).join('') || `<p class="none">${filtered ? 'אין משימות שמתאימות לסינון' : 'אפשר לגרור לכאן משימה'}</p>`}</div></section>`;
+      <div class="cards">${mine.map(t => card(t, n)).join('') || `<p class="none">${filtered ? 'אין משימות שמתאימות לסינון' : 'אפשר לגרור לכאן משימה'}</p>`}</div></section>`;
     }).join('')}</div>`;
   }
 };
@@ -134,26 +170,26 @@ act({
   quick: f => { const i = $('input', f), title = i.value.trim(); if (!title) return i.focus(); i.value = ''; create({ title, ...GROUP[F.by].set(f.dataset.col) }); },
   task: el => { const t = byId(el.dataset.id); if (t && !t.row.tmp) form(t); },
   'task-new': () => form(null),
+  team: el => { const t = byId(el.dataset.id); if (t && !t.row.tmp) pickTeam(t); },
   copy: async () => { try { await navigator.clipboard.writeText(location.href); toast('הקישור הועתק. הסיסמה נשלחת בנפרד'); } catch { toast(location.href); } }
 });
 change({
   bq: el => { F.q = el.value.trim(); keep(); render(); },
   bf: el => { const k = el.dataset.k; if (el.value === NEW) { el.value = F[k]; el.blur(); ask(k, () => render()); return; } F[k] = el.value; keep(); el.blur(); render(); },
-  'task-owner': el => { const t = byId(el.dataset.id); el.blur(); if (!t) return; if (el.value === NEW) { el.value = t.owner; ask('owner', n => n && edit(byId(t.id), { owner: n })); return; } withUndo(t, { owner: el.value }, el.value ? `המשימה עברה אל ${el.value}` : 'המשימה ללא אחראי'); },
   'task-status': el => { const t = byId(el.dataset.id); el.blur(); if (t) withUndo(t, { status: el.value }, statusMsg(t, el.value)); },
   'sub-done': el => { const t = byId(el.dataset.id), s = el.checked ? DONE : STATUS[0]; if (t) withUndo(t, { status: s }, statusMsg(t, s)); }
 });
 
 // גרירה בין עמודות
 export let dragging = false;
-let dragId = '';
-document.addEventListener('dragstart', e => { const c = e.target.closest?.('.card'); if (!c) return; dragging = true; dragId = c.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); requestAnimationFrame(() => c.classList.add('drag')); });
+let dragId = '', dragCol = '';
+document.addEventListener('dragstart', e => { const c = e.target.closest?.('.card'); if (!c) return; dragging = true; dragId = c.dataset.id; dragCol = c.closest('.col').dataset.col; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); requestAnimationFrame(() => c.classList.add('drag')); });
 document.addEventListener('dragover', e => { const c = dragId && e.target.closest?.('.col'); if (!c) return; e.preventDefault(); $$('.col.over').forEach(x => x !== c && x.classList.remove('over')); c.classList.add('over'); });
 document.addEventListener('drop', e => {
   const c = dragId && e.target.closest?.('.col'), t = c && byId(dragId);
   if (!c) return;
   e.preventDefault(); dragging = false;
-  if (t && t[F.by] !== c.dataset.col) withUndo(t, GROUP[F.by].set(c.dataset.col), F.by === 'status' ? statusMsg(t, c.dataset.col) : `המשימה עברה אל ${c.dataset.col || GROUP[F.by].none}`);
+  if (t && dragCol !== c.dataset.col) withUndo(t, GROUP[F.by].set(c.dataset.col, t, dragCol), F.by === 'status' ? statusMsg(t, c.dataset.col) : `המשימה עברה אל ${c.dataset.col || GROUP[F.by].none}`);
 });
 document.addEventListener('dragend', () => { dragging = false; dragId = ''; render(true); });
 
@@ -161,40 +197,31 @@ document.addEventListener('dragend', () => { dragging = false; dragId = ''; rend
 let redraw = null;
 onChange(() => { if ($('#dlg').open) redraw?.(); });
 function form(t) {
-  const cur = t || { title: '', topic: F.topic, owner: F.owner === OPEN ? '' : F.owner, status: STATUS[0], tags: F.tag ? [F.tag] : [], due: '', notes: '', parent: null, subs: [] };
-  let tags = [...cur.tags];
+  const cur = t || { title: '', topic: F.topic, owners: F.owner && F.owner !== OPEN ? [F.owner] : [], status: STATUS[0], tags: F.tag ? [F.tag] : [], due: '', notes: '', parent: null, subs: [] };
+  const tags = [...cur.tags], owners = [...cur.owners];
   const draft = [], ups = canSplit() && !cur.subs.length ? tasks().filter(x => !x.parent && x.id !== cur.id && !x.row.tmp).map(x => x.title) : [];
   const d = open(cur.parent ? 'עריכת תת-משימה' : t ? 'עריכת משימה' : 'משימה חדשה', `<form id="tf">
     <label for="t-title">משימה</label><textarea id="t-title" rows="2" maxlength="200" required>${esc(cur.title)}</textarea>
     <fieldset><legend>סטטוס</legend><div class="seg full">${STATUS.map(s => `<label><input type="radio" name="st" value="${s}"${s === cur.status ? ' checked' : ''}><span>${s}</span></label>`).join('')}</div></fieldset>
-    <div class="g2"><div><label for="t-owner">אחראי</label><select id="t-owner">${options(list('owner'), cur.owner, { empty: 'ללא אחראי', add: true })}</select></div>
-    <div id="t-topicbox"><label for="t-topic">נושא</label><select id="t-topic">${options(list('topic'), cur.topic, { empty: 'ללא נושא', add: true })}</select></div></div>
-    <div class="g2"><div><label for="t-due">תג"ב</label><input id="t-due" type="date" value="${isDate(cur.due) ? cur.due : ''}"></div>
+    <fieldset><legend>אחראים</legend><div class="chips" id="t-owners"></div></fieldset>
+    <div class="g2"><div id="t-topicbox"><label for="t-topic">נושא</label><select id="t-topic">${options(list('topic'), cur.topic, { empty: 'ללא נושא', add: true })}</select></div>
+    <div><label for="t-due">תג"ב</label><input id="t-due" type="date" value="${isDate(cur.due) ? cur.due : ''}"></div>
     ${ups.length ? `<div><label for="t-up">משימת אב</label><select id="t-up">${options(ups, cur.parent?.title || '', { empty: 'ללא, משימה עצמאית' })}</select></div>` : ''}</div>
     ${canSplit() && !cur.parent ? `<fieldset id="t-subbox"><legend>תתי-משימות</legend><div id="t-subs"></div><div class="addsub"><input id="t-sub" maxlength="200" placeholder="תת-משימה חדשה" aria-label="תת-משימה חדשה" autocomplete="off"><button type="button" id="t-subadd">${icon('plus')}הוספה</button></div></fieldset>` : ''}
     <fieldset><legend>תגיות</legend><div class="chips" id="t-tags"></div></fieldset>
     <label for="t-notes">הערות</label><textarea id="t-notes" rows="4" maxlength="2000">${esc(cur.notes)}</textarea>
     <div class="act"><button class="go">${t ? 'שמירה' : 'הוספת המשימה'}</button><button type="button" data-act="close">ביטול</button>${t ? `<button type="button" class="txt end" id="t-del">${icon('trash')}מחיקה</button>` : ''}</div></form>`);
-  const drawTags = () => { $('#t-tags', d).innerHTML = [...new Set([...list('tag'), ...tags])].map(x => `<button type="button" class="chip" aria-pressed="${tags.includes(x)}" data-tag="${esc(x)}">${esc(x)}</button>`).join('') + '<button type="button" class="chip add" id="t-newtag">הוספה…</button>'; };
-  drawTags();
-  $('#t-tags', d).onclick = e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.id === 't-newtag') return ask('tag', n => { if (n && !tags.includes(n)) tags.push(n); drawTags(); });
-    const x = b.dataset.tag; tags = tags.includes(x) ? tags.filter(y => y !== x) : [...tags, x]; drawTags();
-  };
-  for (const k of ['owner', 'topic']) {
-    const s = $('#t-' + k, d); let was = s.value;
-    s.onchange = () => { if (s.value !== NEW) { was = s.value; return; } s.value = was; ask(k, n => { if (!n) return; s.innerHTML = options(list(k), n, { empty: k === 'owner' ? 'ללא אחראי' : 'ללא נושא', add: true }); s.value = was = n; }); };
-  }
+  chips($('#t-owners', d), 'owner', owners);
+  chips($('#t-tags', d), 'tag', tags);
+  const topic = $('#t-topic', d); let topicWas = topic.value;
+  topic.onchange = () => { if (topic.value !== NEW) { topicWas = topic.value; return; } topic.value = topicWas; ask('topic', n => { if (!n) return; topic.innerHTML = options(list('topic'), n, { empty: 'ללא נושא', add: true }); topic.value = topicWas = n; }); };
   // ---- תתי-משימות: במשימה קיימת נשמרות מיד, במשימה חדשה נוצרות יחד איתה
   const box = $('#t-subs', d), up = $('#t-up', d), live = () => byId(t?.id) || t;
   const drawSubs = () => {
     if (!box?.isConnected) { redraw = null; return; }
     const a = document.activeElement;
-    if (box.contains(a) && a.tagName === 'SELECT') return;
     const n = live(), had = box.contains(a) && a.id;
-    box.innerHTML = t ? n.subs.length ? meter(n) + `<ul class="subs">${n.subs.map(x => `<li class="s${STATUS.indexOf(x.status)}${x.row.tmp ? ' tmp' : ''}">${tick(x, 'sf')}<button type="button" class="ttl" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button>${pill(x)}${x.due ? `<span class="due${late(x) ? ' late' : ''}">${esc(dueText(x.due))}</span>` : ''}<label class="own">${face(x.owner)}<select data-ch="task-owner" data-id="${esc(x.id)}" aria-label="אחראי על ${esc(x.title)}"${x.row.tmp ? ' disabled' : ''}>${options(list('owner'), x.owner, { empty: 'ללא אחראי', add: true })}</select></label></li>`).join('')}</ul>` : ''
+    box.innerHTML = t ? n.subs.length ? meter(n) + `<ul class="subs">${n.subs.map(x => `<li class="s${STATUS.indexOf(x.status)}${x.row.tmp ? ' tmp' : ''}">${tick(x, 'sf')}<button type="button" class="ttl" data-act="task" data-id="${esc(x.id)}">${esc(x.title)}</button>${pill(x)}${x.due ? `<span class="due${late(x) ? ' late' : ''}">${esc(dueText(x.due))}</span>` : ''}${team(x)}</li>`).join('')}</ul>` : ''
       : draft.length ? `<ul class="subs">${draft.map((x, i) => `<li><span class="ttl">${esc(x)}</span><button type="button" class="ic" data-drop="${i}" aria-label="הסרת ${esc(x)}">${icon('x')}</button></li>`).join('')}</ul>` : '';
     if (had) document.getElementById(had)?.focus();
     if (up) up.disabled = !!(t ? n.subs.length : draft.length);
@@ -206,7 +233,7 @@ function form(t) {
     if (have.includes(title)) return toast('כבר יש תת-משימה בשם הזה', { bad: true });
     if (t && clash(live().title, t.id)) return;
     i.value = '';
-    if (t) save(sheet().add(pack({ title, status: STATUS[0], owner: '', parent: live().title })), 'תת-המשימה נוספה'); else draft.push(title);
+    if (t) save(sheet().add(pack({ title, status: STATUS[0], owners: [], parent: live().title })), 'תת-המשימה נוספה'); else draft.push(title);
     drawSubs();
   };
   redraw = drawSubs;
@@ -222,7 +249,7 @@ function form(t) {
 
   $('#tf', d).onsubmit = e => {
     e.preventDefault();
-    const o = { title: $('#t-title').value.trim().replace(/\s+/g, ' '), status: $('input[name=st]:checked', d).value, owner: $('#t-owner').value, topic: $('#t-topic').value, tags, due: $('#t-due').value || (isDate(cur.due) ? '' : cur.due), notes: $('#t-notes').value.trim() };
+    const o = { title: $('#t-title').value.trim().replace(/\s+/g, ' '), status: $('input[name=st]:checked', d).value, owners, topic: $('#t-topic').value, tags, due: $('#t-due').value || (isDate(cur.due) ? '' : cur.due), notes: $('#t-notes').value.trim() };
     if (!o.title) return;
     const was = live(), under = up?.value || '';
     if (up && !up.disabled) { o.parent = under; if (under) o.topic = ''; }
@@ -230,7 +257,7 @@ function form(t) {
     const subs = t ? live().subs : under ? [] : draft;
     if (subs.length && o.title !== was?.title && clash(o.title, t?.id)) return;
     close();
-    if (!t) { create(o); subs.forEach(title => save(sheet().add(pack({ title, status: STATUS[0], owner: '', parent: o.title })))); return; }
+    if (!t) { create(o); subs.forEach(title => save(sheet().add(pack({ title, status: STATUS[0], owners: [], parent: o.title })))); return; }
     // רק מה שהשתנה נשלח, כדי ששני אנשים לא ידרסו זה את זה
     const diff = Object.fromEntries(Object.entries(o).filter(([k, v]) => k === 'parent' ? v !== (cur.parent?.title || '') : String(v) !== String(cur[k])));
     if ('parent' in diff) diff.topic = o.topic;

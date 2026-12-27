@@ -92,5 +92,7 @@ export const options = (list, cur, o = {}) => (o.empty != null ? `<option value=
 const HUES = ['#2f6b4f', '#b8480a', '#2b5d86', '#7a4a8c', '#8a6a12', '#a03050', '#28717a', '#5b5f9e'];
 export const hue = s => { let h = 8; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return HUES[(h >>> 13) % HUES.length]; };
 export const face = n => n ? `<span class="face" style="background:${hue(n)}" title="${esc(n)}">${esc([...n][0])}</span>` : '<span class="face none" title="ללא אחראי">?</span>';
+/** כמה אחראים יחד: עד שלושה עיגולים, והשאר במספר. */
+export const faces = a => a.length < 2 ? face(a[0]) : `<span class="faces" title="${esc(a.join(', '))}">${a.slice(0, a.length > 3 ? 2 : 3).map(face).join('')}${a.length > 3 ? `<span class="face rest">+${a.length - 2}</span>` : ''}</span>`;
 export const empty = (t, p = '') => `<div class="empty"><b>${esc(t)}</b>${p ? `<p>${esc(p)}</p>` : ''}</div>`;
 export const loading = '<div class="empty"><span class="spin"></span><p>טוען מהגיליון</p></div>';
