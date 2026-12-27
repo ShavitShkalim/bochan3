@@ -11,6 +11,7 @@ const I = {
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>', out: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
   trash: '<path d="M5 7h14M9.5 7V4h5v3M7 7l1 13h8l1-13"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
   doc: '<path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/>', slides: '<path d="M3.5 5h17v12h-17zM9 21h6M12 17v4"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/>',
+  sub: '<path d="M20 6.5 18.5 8 16 5.5M13 7H4M20 13.5 18.5 15 16 12.5M13 14h-2M6.5 12v8M2.5 16h8"/>',
   up: '<path d="m7 14 5-5 5 5"/>', down: '<path d="m7 10 5 5 5-5"/>', sync: '<path d="M19 8a8 8 0 0 0-14-1M5 3v4h4M5 16a8 8 0 0 0 14 1M19 21v-4h-4"/>'
 };
 export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
@@ -75,10 +76,10 @@ act({ close });
 $('#dlg').addEventListener('mousedown', e => { if (e.target === e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); } });
 
 /** אישור לפני מחיקה, בתוך הכפתור עצמו: לחיצה ראשונה שואלת, שנייה מבצעת. */
-export function twice(btn, fn) {
+export function twice(btn, fn, ask = 'למחוק? לחיצה נוספת מאשרת') {
   if (btn.dataset.sure) return fn();
   const was = btn.innerHTML;
-  btn.dataset.sure = 1; btn.textContent = 'למחוק? לחיצה נוספת מאשרת'; btn.classList.add('danger');
+  btn.dataset.sure = 1; btn.textContent = ask; btn.classList.add('danger');
   setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.innerHTML = was; btn.classList.remove('danger'); } }, 4000);
 }
 

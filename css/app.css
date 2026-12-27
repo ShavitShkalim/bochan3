@@ -58,6 +58,11 @@ main{display:block;min-height:calc(100dvh - 64px);padding:28px clamp(16px,3vw,44
 .mv{margin-inline-start:auto}.mv select{min-height:32px;padding:0 8px;font-size:14px;border-color:transparent;background:transparent;color:var(--mute);width:auto}.card:hover .mv select{border-color:var(--line)}
 .pill{font-size:13px;padding:1px 9px;border-radius:9px;color:#fff}.pill+.mv{display:none}.p0{background:var(--s0)}.p1{background:var(--s1)}.p2{background:var(--s2)}.p3{background:var(--s3)}.pill.p0,.pill.p1,.pill.p2,.pill.p3{background:color-mix(in srgb,var(--pc),transparent 84%);color:var(--ink)}.pill.p0{--pc:var(--s0)}.pill.p1{--pc:var(--s1)}.pill.p2{--pc:var(--s2)}.pill.p3{--pc:var(--s3)}
 
+.meter{display:flex;align-items:center;gap:9px;margin-top:11px;font-size:13px;color:var(--mute)}.meter span{white-space:nowrap}.meter i{flex:1;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}.meter b{display:block;height:100%;background:var(--s3)}dialog .meter{margin:0 0 4px}
+.subs{margin-top:5px}.subs li{display:flex;align-items:center;gap:8px;min-height:34px;font-size:15px}.subs li+li{border-top:1px solid var(--line)}.subs .ttl{flex:1;font-weight:400;padding:5px 0}.subs .s3 .ttl{color:var(--mute);text-decoration:line-through}.s3 .subs li:not(.s3) .ttl{color:var(--ink)}.subs span.ttl{cursor:auto;text-decoration:none}.card .subs .face{width:22px;height:22px;font-size:12px}
+.tick,dialog .tick{display:grid;place-items:center;margin:-4px;padding:4px;min-width:28px;min-height:32px;flex:none;cursor:pointer}.tick input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--s3);cursor:pointer}dialog .subs .own{margin:0}
+.addsub{display:flex;gap:8px;margin-top:6px}.addsub input{flex:1}.addsub button{flex:none}.more{min-height:32px;font-size:14px}dialog fieldset{margin-top:14px}.pill~.split1{margin-inline-start:auto}.split1{width:32px;min-height:32px;color:var(--mute)}.card:hover .split1{color:var(--link)}
+
 /* ציר הזמן */
 .k-war{background:var(--war)}.k-krav{background:var(--krav)}.k-hack{background:var(--hack)}.k-talk{background:var(--talk)}.k-nav{background:var(--nav)}.k-sleep{background:var(--sleep)}.k-misc{background:var(--misc)}
 .gscroll{overflow-x:auto;margin-inline:calc(-1*clamp(16px,3vw,44px));padding:0 clamp(16px,3vw,44px) 10px}.gantt{position:relative;width:calc(var(--h)*104px + 90px)}.gantt.fit{width:auto;min-width:900px}
@@ -112,7 +117,7 @@ dialog label,legend{display:block;font-weight:500;margin:14px 0 5px;padding:0}.s
 body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}input,select,textarea{font-size:16px}button,.btn,input,select{min-height:44px}
 #top{height:54px;padding:0 16px}#nav{position:fixed;inset:auto 0 0;height:calc(62px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--oak);z-index:20;box-shadow:0 -1px 0 #ffffff22}#nav a{flex:1;flex-direction:column;justify-content:center;gap:3px;padding:0;font-size:13px}#nav .i{display:block}#nav a[aria-current]::after{inset:0 22% auto;border-radius:0 0 4px 4px}
 main{padding-top:22px;min-height:0}.hero{margin-top:-22px;padding-top:26px}#toast{bottom:calc(74px + env(safe-area-inset-bottom))}
-.board{grid-auto-columns:86%;scroll-snap-type:x mandatory;margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}.col{scroll-snap-align:start;min-height:50vh}.mv select{border-color:var(--line)}
+.board{grid-auto-columns:86%;scroll-snap-type:x mandatory;margin-inline:-16px;padding-inline:16px;scroll-padding-inline:16px}.col{scroll-snap-align:start;min-height:50vh}.mv select{border-color:var(--line)}.split1{width:40px;min-height:40px}.tick,dialog .tick{min-width:36px;min-height:40px}.subs li{min-height:42px}
 .tools .find{flex:1 1 100%}.tools>select{flex:1 1 30%;max-width:none}.seg button{padding:0 11px}
 .split{display:block}.split.open .side{display:none}.side{position:static}.back{display:inline-block;padding:6px 0 12px}.tw{max-height:none}.opn{display:none}
 .day button{grid-template-columns:5px 92px minmax(0,1fr);gap:10px;padding-inline:6px}.ln2{grid-column:3}.nm em{display:block;margin:0}

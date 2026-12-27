@@ -23,10 +23,11 @@ function hero(es) {
 
 function taskPanel() {
   if (!loaded(wants[0].join('|'))) return `<section class="pn"><h2>משימות</h2>${status.errors[wants[0].join('|')] ? empty('הקנבן לא נטען', status.errors[wants[0].join('|')]) : loading}</section>`;
-  const ts = tasks(), n = ts.length, by = STATUS.map(s => ts.filter(t => t.status === s).length), openT = ts.filter(t => t.status !== 'בוצע');
-  const lateT = openT.filter(late), free = openT.filter(t => !t.owner), soon = openT.filter(t => t.owner && isDate(t.due) && !late(t)).sort((a, b) => a.due < b.due ? -1 : 1).slice(0, 4);
+  // ההתקדמות נספרת לפי משימות ראשיות. תתי-משימות נכנסות לאיחורים, לקרובות ולעומס של מי שאחראי עליהן
+  const all = tasks(), ts = all.filter(t => !t.parent), n = ts.length, by = STATUS.map(s => ts.filter(t => t.status === s).length), openT = all.filter(t => t.status !== 'בוצע');
+  const lateT = openT.filter(late), free = openT.filter(t => !t.owner && !t.parent), soon = openT.filter(t => t.owner && isDate(t.due) && !late(t)).sort((a, b) => a.due < b.due ? -1 : 1).slice(0, 4);
   const load = [...new Set([...list('owner'), ...openT.map(t => t.owner).filter(Boolean)])].map(o => [o, openT.filter(t => t.owner === o).length]), max = Math.max(1, ...load.map(l => l[1]));
-  const row = t => `<li><button class="ttl" data-act="task" data-id="${esc(t.id)}">${esc(t.title)}</button>${t.due ? `<span class="due${late(t) ? ' late' : ''}">${esc(dueText(t.due))}</span>` : ''}<label class="own">${face(t.owner)}<select data-ch="task-owner" data-id="${esc(t.id)}" aria-label="אחראי על ${esc(t.title)}">${options(list('owner'), t.owner, { empty: 'ללא אחראי', add: true })}</select></label></li>`;
+  const row = t => `<li><button class="ttl" data-act="task" data-id="${esc(t.id)}">${esc(t.title)}${t.parent ? `<small>תת-משימה של ${esc(t.parent.title)}</small>` : ''}</button>${t.due ? `<span class="due${late(t) ? ' late' : ''}">${esc(dueText(t.due))}</span>` : ''}<label class="own">${face(t.owner)}<select data-ch="task-owner" data-id="${esc(t.id)}" aria-label="אחראי על ${esc(t.title)}">${options(list('owner'), t.owner, { empty: 'ללא אחראי', add: true })}</select></label></li>`;
   return `<section class="pn"><div class="hd"><h2>משימות</h2><a href="#/tasks">ללוח</a></div>
   ${n ? `<p class="big"><b>${by[3]}</b> מתוך ${n} הושלמו</p><div class="sbar" role="img" aria-label="${STATUS.map((s, i) => `${s}: ${by[i]}`).join(', ')}">${[3, 1, 2, 0].map(i => by[i] ? `<i class="p${i}" style="flex:${by[i]}"></i>` : '').join('')}</div>
   <div class="legend">${[3, 1, 2, 0].map(i => `<span><i class="p${i}"></i>${STATUS[i]} ${by[i]}</span>`).join('')}</div>` : empty('עדיין אין משימות')}
