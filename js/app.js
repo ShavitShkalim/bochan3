@@ -1,18 +1,23 @@
 // כניסה, ניווט וציור המסך.
-import { session, call, watch, start, stop, refresh, onChange, status, table, loaded } from './api.js';
+import { session, call, watch, start, stop, refresh, onChange, status, loaded, LS } from './api.js';
 import { $, $$, esc, icon, act, open, close, toast, face, options, now, hm } from './ui.js';
 import { home } from './home.js';
 import { board, dragging, list, wants } from './board.js';
 import { schedule } from './schedule.js';
 import { tablesView, editing } from './tables.js';
 import { filesView } from './files.js';
+import { mapsView, roomView, roomName, forget } from './maps.js';
+import { ROOMS } from './config.js';
 
-const ROUTES = { '': [home, 'מבט על', 'home'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
+const ROUTES = { '': [home, 'מבט על', 'home'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], maps: [mapsView, 'מפות', 'map'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
+/** חמ"ל שנכנס עם הסיסמה שלו רואה מסך אחד בלבד. גם השרת לא נותן לו יותר מזה. */
+const ROOM_ROUTES = { '': [roomView, 'מפה', 'map'] };
+const routes = () => session.room ? ROOM_ROUTES : ROUTES;
 const main = $('#main');
 let route = '', last = '', inside = false;
 
 export const go = h => { if (location.hash === h) onHash(); else location.hash = h; };
-const view = () => ROUTES[route][0];
+const view = () => routes()[route][0];
 
 /** מצייר רק אם משהו השתנה, ושומר על מיקוד, על טקסט שעוד לא נשלח ועל מיקום הגלילה. */
 export function render(force) {
@@ -32,58 +37,71 @@ export function render(force) {
 }
 
 function head() {
-  $('#nav').innerHTML = Object.entries(ROUTES).map(([r, [, n, i]]) => `<a href="#/${r}"${r === route ? ' aria-current="page"' : ''}>${icon(i)}<span>${n}</span></a>`).join('');
+  $('#nav').innerHTML = session.room ? `<b>${esc(roomName(session.room))}</b>` : Object.entries(ROUTES).map(([r, [, n, i]]) => `<a href="#/${r}"${r === route ? ' aria-current="page"' : ''}>${icon(i)}<span>${n}</span></a>`).join('');
   const s = $('#sync'), at = status.at ? hm(now()) : '';
   s.className = status.saving ? 'busy' : status.state;
   const text = status.saving ? 'שומר' : status.state === 'error' ? status.msg : status.state === 'ok' ? 'מסונכרן' : 'מתחבר';
   if (s.textContent !== text) s.textContent = text;
   s.title = at ? 'קריאה אחרונה מהגיליונות: ' + new Date(status.at).toLocaleTimeString('he-IL') : '';
-  $('#me').innerHTML = `${face(session.who)}<span>${esc(session.who || 'מי אני')}</span>`;
+  $('#me').innerHTML = session.room ? `${icon('out')}<span>יציאה</span>` : `${face(session.who)}<span>${esc(session.who || 'מי אני')}</span>`;
 }
 
 function onHash() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
+  if (!inside) { if (parts[0] === 'room') login('', parts[1]); return; }
+  if (parts[0] === 'room' && !session.room) return location.replace('#/maps/' + parts[1]);
   const changed = route !== parts[0];
-  route = ROUTES[parts[0]] ? parts[0] : '';
-  if (!inside) return;
+  route = Object.hasOwn(routes(), parts[0]) ? parts[0] : '';
   view().enter?.(parts.slice(1));
-  document.title = (route ? ROUTES[route][1] + ' · ' : '') + 'בוחן 3';
+  document.title = (session.room ? roomName(session.room) + ' · ' : route ? ROUTES[route][1] + ' · ' : '') + 'בוחן 3';
   if (changed) { last = ''; scrollTo(0, 0); }
   render(changed);
   refresh();
 }
 addEventListener('hashchange', () => { close(); onHash(); });
 watch(() => { const w = view().want(); return { ...w, tables: w.tables }; });
-onChange(() => { if (status.state === 'auth') return login('הסיסמה הוחלפה. צריך להיכנס מחדש'); render(); });
+onChange(() => { if (status.state === 'auth') return login('הסיסמה הוחלפה. צריך להיכנס מחדש', session.room || 'hq'); render(); });
 setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
 
 // ---------- כניסה ----------
-function login(msg = '') {
-  inside = false; stop(); last = '';
+const known = id => ROOMS.some(r => r[0] === id) && id;
+function login(msg = '', tab) {
+  tab = known(tab) || known(location.hash.split('/')[2]) || known(LS.get('tab')) || 'hq';
+  inside = false; stop(); forget(); last = ''; session.password = ''; session.room = '';
+  document.body.classList.remove('room'); document.title = 'בוחן 3';
   status.state = 'idle';
   $('#top').hidden = true;
-  main.innerHTML = `<div class="login"><form id="lgn"><img src="icon.svg" alt="" width="64" height="64"><h1>בוחן 3</h1><p>משימות, לו"ז וטבלאות של צוות הבוחן.</p>
+  main.innerHTML = `<div class="login"><form id="lgn"><img src="icon.svg" alt="" width="64" height="64"><h1>בוחן 3</h1>
+  <fieldset class="rooms"><legend>לאיזה חמ"ל נכנסים?</legend>${ROOMS.map(([id, n]) => `<label><input type="radio" name="room" value="${id}"${id === tab ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</fieldset>
   ${session.fixedUrl ? '' : `<label for="in-u">כתובת החיבור</label><input id="in-u" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(session.url)}" required>`}
-  <label for="in-p">סיסמה</label><input id="in-p" type="password" autocomplete="current-password" required>
+  <label for="in-p" id="in-l"></label><input id="in-p" type="password" autocomplete="current-password" required>
   <p class="err" role="alert">${esc(msg)}</p><button class="go">כניסה</button></form></div>`;
+  const chosen = () => $('[name=room]:checked', main).value, label = () => { $('#in-l').textContent = chosen() === 'hq' ? 'סיסמת הסגל' : 'הסיסמה של ' + roomName(chosen()); };
+  label();
+  $$('[name=room]', main).forEach(r => { r.onchange = () => { label(); $('.err', main).textContent = ''; $('#in-p').value = ''; }; });
   $('#lgn').onsubmit = async e => {
     e.preventDefault();
-    const b = $('.go', main), er = $('.err', main);
+    const id = chosen(), b = $('.go', main), er = $('.err', main);
     if (!session.fixedUrl) {
       const u = $('#in-u').value.trim();
       if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u) && !u.startsWith(location.origin + '/')) { er.textContent = 'הכתובת צריכה להתחיל ב-script.google.com ולהסתיים ב-/exec.'; return; }
       session.url = u;
     }
     session.password = $('#in-p').value.trim(); b.disabled = true; b.textContent = 'בודק'; er.textContent = '';
-    try { await call('hello'); enter(); } catch (x) { session.password = ''; b.disabled = false; b.textContent = 'כניסה'; er.textContent = x.message; }
+    try {
+      await (id === 'hq' ? call('hello') : call('war.hello', { room: id }));
+      session.room = id === 'hq' ? '' : id; LS.set('tab', id); enter();
+    } catch (x) { session.password = ''; b.disabled = false; b.textContent = 'כניסה'; er.textContent = x.message; }
   };
   $(session.fixedUrl || session.url ? '#in-p' : '#in-u').focus();
 }
 
 async function enter() {
   inside = true; $('#top').hidden = false; route = '\u0001';
+  document.body.classList.toggle('room', !!session.room);
+  if (session.room && location.hash.length > 2) history.replaceState(null, '', '#/');
   start(); onHash();
-  if (!session.who) who();
+  if (!session.who && !session.room) who();
 }
 
 /** השם נשמר בדפדפן ונרשם ביומן השינויים. */
@@ -95,8 +113,8 @@ async function who() {
   const set = n => { if (!n) return; session.who = n; close(); render(true); };
   $$('[data-w]', d).forEach(b => { b.onclick = () => set(b.dataset.w); });
   $('#wf', d).onsubmit = e => { e.preventDefault(); set($('#w-n', d).value.trim()); };
-  $('#w-out', d).onclick = () => { session.password = ''; session.who = ''; close(); login(); };
+  $('#w-out', d).onclick = () => { session.who = ''; close(); login('', 'hq'); };
 }
-act({ me: who });
+act({ me: () => session.room ? login('', session.room) : who() });
 
 if (session.url && session.password) enter(); else login();

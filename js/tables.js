@@ -59,11 +59,13 @@ export const tablesView = {
 function field(c, i, v, b, id) {
   const label = `<label for="${id}">${esc(c.name)}</label>`;
   if (c.type === 'bool') return label + `<select id="${id}" data-c="${i}">${`<option value="FALSE">לא</option><option value="TRUE"${v === 'TRUE' ? ' selected' : ''}>כן</option>`}</select>`;
-  if (c.options) return label + `<select id="${id}" data-c="${i}">${options(c.options, v, { empty: '' })}</select>`;
+  // עמודה עם כמה ערכים בתא, מופרדים בפסיק: שדה טקסט, כדי שבחירה לא תמחק את האחרים
+  const many = c.options && b.rows.some(r => r.v[i].includes(', ') && r.v[i].split(', ').every(x => c.options.includes(x)));
+  if (c.options && !many) return label + `<select id="${id}" data-c="${i}">${options(c.options, v, { empty: '' })}</select>`;
   if (c.type === 'date' && (!v || isDate(v))) return label + `<input id="${id}" data-c="${i}" type="date" value="${esc(v)}">`;
-  const d = distinct(b, i);
+  const d = many ? c.options : distinct(b, i), max = many ? 200 : 40;
   if (v.length > 60 || b.rows.some(r => r.v[i].length > 60)) return label + `<textarea id="${id}" data-c="${i}" rows="3" maxlength="5000">${esc(v)}</textarea>`;
-  return label + `<input id="${id}" data-c="${i}" maxlength="5000" value="${esc(v)}"${d.length && d.length <= 40 ? ` list="${id}l"` : ''} autocomplete="off">` + (d.length && d.length <= 40 ? `<datalist id="${id}l">${d.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : '');
+  return label + `<input id="${id}" data-c="${i}" maxlength="5000" value="${esc(v)}"${d.length && d.length <= max ? ` list="${id}l"` : ''} autocomplete="off">` + (d.length && d.length <= max ? `<datalist id="${id}l">${d.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : '');
 }
 
 function rowForm(row) {

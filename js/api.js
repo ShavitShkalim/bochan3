@@ -1,10 +1,12 @@
 // נתונים: סנכרון מול הגיליונות, שמירה מיידית על המסך וכתיבה בתור.
 import { API } from './config.js';
 
-const LS = { get: k => { try { return localStorage.getItem('bochan3.' + k) || ''; } catch { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem('bochan3.' + k, v) : localStorage.removeItem('bochan3.' + k); } catch { /* מצב פרטי */ } } };
+export const LS = { get: k => { try { return localStorage.getItem('bochan3.' + k) || ''; } catch { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem('bochan3.' + k, v) : localStorage.removeItem('bochan3.' + k); } catch { /* מצב פרטי */ } } };
 export const session = {
   get url() { return API || LS.get('url'); }, set url(v) { LS.set('url', v); }, fixedUrl: !!API,
   get password() { return LS.get('password'); }, set password(v) { LS.set('password', v); },
+  /** ריק: הסגל. אחרת: החמ"ל שמחובר, למשל bn או a. */
+  get room() { return LS.get('room'); }, set room(v) { LS.set('room', v); },
   get who() { return LS.get('who'); }, set who(v) { LS.set('who', v); }
 };
 
@@ -12,7 +14,7 @@ const base = new Map();       // מה שהגיע מהשרת
 const pending = [];           // שינויים שעוד לא אושרו
 let view = new Map();         // מה שמוצג: base ועליו pending
 const subs = new Set();
-export const status = { state: 'idle', at: 0, msg: '', saving: 0, errors: {} };
+export const status = { state: 'idle', code: '', at: 0, msg: '', saving: 0, errors: {} };
 export const onChange = fn => subs.add(fn);
 const emit = () => subs.forEach(f => f());
 
@@ -29,6 +31,7 @@ export async function call(action, body = {}) {
 }
 
 export const key = (file, tab) => file + '|' + tab;
+export const warKey = room => 'war|' + room;
 export const get = k => view.get(k)?.data;
 export const loaded = k => base.has(k);
 
@@ -42,14 +45,16 @@ function rebuild(k) {
 }
 function store(k, v) { base.set(k, v); rebuild(k); }
 
+/** מה המסך צריך: טבלאות, אירועים וקבצים, או war עם שם החמ"ל כשמוצגת מפה. */
 let want = () => ({ tables: [] }), timer = 0, running = null, lastWrite = 0, wait = 8000, stopped = true;
 export function watch(fn) { want = fn; }
 export function start() { stopped = false; }
-export function stop() { stopped = true; clearTimeout(timer); base.clear(); view = new Map(); pending.length = 0; }
+export function stop() { stopped = true; clearTimeout(timer); base.clear(); view = new Map(); pending.length = 0; status.errors = {}; }
 
 export function refresh(fresh = false) {
   clearTimeout(timer);
-  if (running) return running.then(() => (fresh || want().tables.some(t => !base.has(key(...t))) ? refresh(fresh) : undefined));
+  const missing = () => { const w = want(); return w.war ? !base.has(warKey(w.war)) : w.tables.some(t => !base.has(key(...t))); };
+  if (running) return running.then(() => (fresh || missing() ? refresh(fresh) : undefined));
   running = sync(fresh).finally(() => {
     running = null;
     clearTimeout(timer);
@@ -61,6 +66,14 @@ export function refresh(fresh = false) {
 async function sync(fresh) {
   const w = want(), t0 = Date.now(), h = k => base.get(k)?.h;
   try {
+    if (w.war) {
+      const k = warKey(w.war), r = await call('war.sync', { room: w.war, h: h(k) });
+      if (stopped) return;
+      if (!r.same) store(k, { h: r.h, data: r.data });
+      Object.assign(status, { state: 'ok', code: '', at: Date.now(), msg: '' });
+      wait = 15000;
+      return emit();
+    }
     const q = { tables: w.tables.map(([file, tab]) => ({ file, tab, h: h(key(file, tab)) })), fresh };
     if (w.events) q.events = { h: h('events') };
     if (w.files) q.files = { h: h('files') };
@@ -71,10 +84,10 @@ async function sync(fresh) {
     const take = (k, v) => { if (v?.error) status.errors[k] = v.error; else if (v) { delete status.errors[k]; if (!v.same) store(k, { h: v.h, data: v.data }); } };
     w.tables.forEach(([f, t], i) => take(key(f, t), r.tables?.[i]));
     take('events', r.events); take('files', r.files);
-    Object.assign(status, { state: 'ok', at: Date.now(), msg: '' });
+    Object.assign(status, { state: 'ok', code: '', at: Date.now(), msg: '' });
     wait = 8000;
   } catch (e) {
-    Object.assign(status, { state: e.code === 'auth' ? 'auth' : 'error', msg: e.message });
+    Object.assign(status, { state: e.code === 'auth' ? 'auth' : 'error', code: e.code || '', msg: e.message });
     wait = Math.min(60000, wait * 2);
   }
   emit();
