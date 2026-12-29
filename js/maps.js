@@ -2,7 +2,7 @@
 import { session, call, get, status, onChange, warKey, LS } from './api.js';
 import { $, $$, esc, icon, act, change, toast, open, loading } from './ui.js';
 import { ROOMS } from './config.js';
-import { createMap, tint } from './map.js';
+import { createMap, tint, pale, bright } from './map.js';
 
 export const roomName = id => { const r = ROOMS.find(x => x[0] === id); return !r ? '' : r[0].length > 1 ? 'חמ"ל ' + r[1] : r[1]; };
 let room = 'hq';
@@ -20,22 +20,39 @@ new ResizeObserver(() => { if (map && el.isConnected) map.map.invalidateSize({ p
 
 // ---------- שכבות ----------
 const data = () => get(warKey(room));
-const zones = () => (data()?.zones || []).map((z, i) => ({ ...z, color: tint(z.color, i), parts: z.parts.map(p => ({ ...p, id: z.name + '/' + p.name })) }));
+const SIDES = [['i', 'בישראל', 'שטח בישראל'], ['e', 'אויב', 'שטח האויב']];
+/** הזירות כמו בגיליון. שורה בלי שם גזרה היא שטח של הזירה כולה. */
+const zones = () => (data()?.zones || []).map((z, i) => {
+  const parts = new Map();
+  z.parts.forEach(p => parts.set(p.name, [...(parts.get(p.name) || []), ...p.areas]));
+  return { name: z.name, color: tint(z.color, i), parts: [...parts].map(([name, areas]) => ({ name, areas })) };
+});
+/** מה שאפשר לסמן בנפרד: בכל גזרה, השטח שבישראל והשטח שמעבר לגבול. האויב בצבע הזירה, בהיר יותר. */
+const bits = zs => zs.flatMap(z => {
+  const own = z.parts.some(p => p.areas.some(map.home));
+  return z.parts.flatMap(p => SIDES.map(([s]) => ({ id: [z.name, p.name, s].join('/'), z: z.name, p: p.name, s, color: s === 'e' && own ? pale(z.color) : z.color, areas: p.areas.filter(n => map.has(n) && map.home(n) === (s === 'i')) })).filter(b => b.areas.length));
+});
 const hidden = () => { try { return new Set(JSON.parse(LS.get('layers.' + room) || '[]')); } catch { return new Set(); } };
 const hide = set => { LS.set('layers.' + room, set.size ? JSON.stringify([...set]) : ''); draw(); };
 const areasOf = zs => zs.flatMap(z => z.parts.flatMap(p => p.areas));
 
 function panel() {
   const zs = zones(), d = data();
-  if (!d || !zs.length) return '';
-  const off = hidden(), aim = (z, p, name) => `<button class="ic" data-act="mfit" data-z="${esc(z)}"${p ? ` data-p="${esc(p)}"` : ''} aria-label="התמקדות על ${esc(name)}" title="התמקדות על ${esc(name)}">${icon('target')}</button>`;
-  const lost = map && !session.room ? [...new Set(areasOf(zs).filter(n => !map.has(n)))] : [];
-  const list = d.all
-    ? `<div class="mp-all"><button class="txt" data-act="mall">הכול</button><button class="txt" data-act="mnone">ניקוי</button></div><ul>${zs.map(z => {
-      const on = z.parts.filter(p => !off.has(p.id)).length, one = z.parts.length < 2;
-      return `<li style="--z:${esc(z.color)}"><div class="mz"><label><input type="checkbox" id="mz-${esc(z.name)}" data-ch="mzone" data-z="${esc(z.name)}"${on === z.parts.length ? ' checked' : ''}${on && on < z.parts.length ? ' data-half' : ''}><b>${esc(z.name)}</b>${one && z.parts[0].name !== z.name ? `<small>${esc(z.parts[0].name)}</small>` : ''}</label>${aim(z.name, '', z.name)}</div>${one ? '' : `<ul>${z.parts.map(p => `<li><label><input type="checkbox" id="mp-${esc(p.id)}" data-ch="mpart" data-p="${esc(p.id)}"${off.has(p.id) ? '' : ' checked'}>${esc(p.name)}</label>${aim(z.name, p.id, p.name)}</li>`).join('')}</ul>`}</li>`;
-    }).join('')}</ul>`
-    : zs.some(z => z.parts.length > 1) || zs.length > 1 ? `<div class="chips"><button class="chip" data-act="mhome">כל הזירה</button>${zs.flatMap(z => z.parts.map(p => `<button class="chip" data-act="mfit" data-z="${esc(z.name)}" data-p="${esc(p.id)}">${esc(p.name)}</button>`)).join('')}</div>` : '';
+  if (!d || !zs.length || !map) return '';
+  const all = bits(zs), off = hidden(), lost = session.room ? [] : [...new Set(areasOf(zs).filter(n => !map.has(n)))];
+  const attr = o => Object.entries(o).filter(x => x[1]).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
+  const box = (list, o, label) => {
+    if (!list.length) return '<i></i>';
+    const on = list.filter(b => !off.has(b.id)).length, c = o.z && list[0].color;
+    return `<label class="bx"><input type="checkbox" id="mx-${esc([o.z, o.p, o.s].join('-'))}" data-ch="mset"${attr(o)}${c ? ` style="--c:${c}"${bright(c) ? ' class="dk"' : ''}` : ''}${on === list.length ? ' checked' : ''}${on && on < list.length ? ' data-half' : ''} aria-label="${esc(label)}"></label>`;
+  };
+  const cells = (list, o, name) => SIDES.map(([s, , long]) => box(list.filter(b => b.s === s), { ...o, s }, name + ', ' + long)).join('');
+  const line = (cls, list, o, name, small) => `<li class="${cls}"><button class="nm" data-act="mrow"${attr(o)}>${esc(name)}${small ? `<small>${esc(small)}</small>` : ''}</button>${cells(list, o, name)}<button class="ic" data-act="mfit"${attr(o)} aria-label="התמקדות על ${esc(name)}" title="התמקדות על ${esc(name)}">${icon('target')}</button></li>`;
+  const rows = zs.map(z => {
+    const mine = all.filter(b => b.z === z.name), subs = z.parts.filter(p => p.name !== z.name && mine.some(b => b.p === p.name)), one = subs.length === 1 && z.parts.length === 1;
+    return line('mz', mine, { z: z.name }, !d.all && zs.length === 1 ? 'כל הזירה' : z.name, one && subs[0].name) + (one ? '' : subs.map(p => line('mp-s', mine.filter(b => b.p === p.name), { z: z.name, p: p.name }, p.name)).join(''));
+  }).join('');
+  const list = all.length > 1 && `<div class="mp-c"><span>${d.all ? '<button class="txt" data-act="mall">הכול</button><button class="txt" data-act="mnone">ניקוי</button>' : ''}</span>${SIDES.map(([s, short, long]) => { const l = all.filter(b => b.s === s); return l.length ? `<span class="mp-hd"><small aria-hidden="true">${short}</small>${box(l, { s }, 'כל ' + long)}</span>` : '<i></i>'; }).join('')}<i></i></div><ul>${rows}</ul>`;
   const title = d.all ? 'בחירת זירות' : zs.map(z => 'זירת ' + z.name).join(', ');
   return `<div class="mp-h${list ? '' : ' solo'}" style="--z:${esc(zs[0].color)}">${d.all ? icon('layers') : '<i></i>'}<h2>${esc(title)}</h2>${list ? `<button class="ic" data-act="mfold" aria-expanded="${!fold}" aria-label="${fold ? 'פתיחת הרשימה' : 'סגירת הרשימה'}">${icon(fold ? 'down' : 'up')}</button>` : ''}</div>
   ${fold || !list ? '' : `<div class="mp-b">${list}${lost.length ? `<p class="err">אזורים שלא נמצאו במפה: ${esc(lost.join(', '))}</p>` : ''}</div>`}`;
@@ -65,7 +82,8 @@ function draw() {
   if (msg.innerHTML !== mh) msg.innerHTML = mh;
   if (!map) { make(); return; }
   const d = data(), all = d ? d.all : room.length > 1, zs = zones(), off = hidden();
-  const parts = zs.flatMap(z => z.parts.filter(p => !all || !off.has(p.id)).map(p => ({ id: p.id, areas: p.areas, color: z.color })));
+  // השטח שבישראל מצויר אחרון, כדי שקו הגבול שלו יהיה למעלה
+  const parts = bits(zs).filter(b => !off.has(b.id)).sort((a, b) => (a.s === 'i') - (b.s === 'i')).map(({ id, areas, color }) => ({ id, areas, color }));
   // המפה של פלוגה מוסתרת עד שידוע מה הגזרה שלה
   el.classList.toggle('wait', !all && !zs.length);
   const sig = JSON.stringify([all, parts]), area = all ? '' : areasOf(zs).join();
@@ -103,19 +121,19 @@ export const roomView = { want: () => ({ tables: [], war: room }), enter() { roo
 /** יציאה: שום דבר מהחמ"ל הקודם לא נשאר על המסך. */
 export function forget() { map?.map.remove(); map = null; broken = shown = ''; fold = narrow(); drawn = { room: '', sig: '', area: '' }; side.innerHTML = msg.innerHTML = ''; for (const k in views) delete views[k]; const m = $('.mp-map', el), n = m.cloneNode(false); n.className = 'mp-map'; m.replaceWith(n); }
 
-const pick = b => { const z = zones().find(x => x.name === b.dataset.z); return z ? b.dataset.p ? z.parts.filter(p => p.id === b.dataset.p) : z.parts : []; };
+const pick = ({ dataset: d }) => map ? bits(zones()).filter(b => (!d.z || b.z === d.z) && (!d.p || b.p === d.p) && (!d.s || b.s === d.s)) : [];
+const set = (list, on) => { const h = hidden(); list.forEach(b => (on ? h.delete(b.id) : h.add(b.id))); hide(h); };
 act({
   mzoom: b => map?.map.zoomIn(+b.dataset.d), mhome: () => map?.fit(null, true),
-  mfit: b => { const a = pick(b).flatMap(p => p.areas); if (map && a.some(map.has)) map.fit(a, true); if (narrow() && data()?.all) { fold = true; draw(); } },
+  // מתמקד במה שמסומן בשורה, ואם שום דבר לא מסומן, בכולה
+  mfit: b => { const l = pick(b), off = hidden(), on = l.filter(x => !off.has(x.id)); if (l.length) map.fit((on.length ? on : l).flatMap(x => x.areas), true); if (narrow()) { fold = true; draw(); } },
+  mrow: b => { const l = pick(b), off = hidden(); set(l, l.some(x => off.has(x.id))); },
   mfold: () => { fold = !fold; draw(); }, mretry: () => { broken = ''; draw(); },
-  mall: () => hide(new Set()), mnone: () => hide(new Set(zones().flatMap(z => z.parts.map(p => p.id)))),
+  mall: () => hide(new Set()), mnone: b => set(pick(b), false),
   mfull: () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()).catch(() => {}),
   mpass: passwords
 });
-change({
-  mzone: b => { const s = hidden(); pick(b).forEach(p => (b.checked ? s.delete(p.id) : s.add(p.id))); hide(s); },
-  mpart: b => { const s = hidden(); b.checked ? s.delete(b.dataset.p) : s.add(b.dataset.p); hide(s); }
-});
+change({ mset: b => set(pick(b), b.checked) });
 
 // ---------- סיסמאות ----------
 const copy = async (text, what) => { try { await navigator.clipboard.writeText(text); toast(what); } catch { toast('ההעתקה נחסמה בדפדפן. אפשר לסמן ולהעתיק ידנית', { bad: true }); } };

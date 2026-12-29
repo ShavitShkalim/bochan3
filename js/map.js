@@ -32,19 +32,22 @@ function unzip(a, q) { const out = []; let x = 0, y = 0; for (let i = 0; i < a.l
 
 const NATION = p => p.il ? 'ישראל' : /^(יהודה ושומרון|בקעת הירדן)$/.test(p.n) ? 'יו"ש' : /^(סיני|מצרים)/.test(p.n) ? 'מצרים' : p.n;
 function prepare(topo, near, far, names, relief) {
-  const T = window.topojson, obj = topo.objects.areas, gs = obj.geometries, areas = new Map(gs.map(g => [g.properties.n, g]));
+  const T = window.topojson, obj = topo.objects.areas, gs = obj.geometries;
   const rings = list => T.merge(topo, list).coordinates.flat().map(pack);
   const size = r => { const x = r.map(p => p[0]), y = r.map(p => p[1]); return (Math.max(...x) - Math.min(...x)) * (Math.max(...y) - Math.min(...y)); };   // סדקים זעירים בין אזורים
   const mesh = f => T.mesh(topo, obj, f).coordinates.filter(r => r.length > 4 || r.some(([x, y]) => Math.abs(x - r[0][0]) + Math.abs(y - r[0][1]) > .004)).map(pack);
   const na = g => NATION(g.properties), inner = n => n === 'יו"ש' || n === 'רצועת עזה';
+  // שם יכול לתאר כמה חלקים, וחלק יכול להשתייך לכמה שמות: חלק מנפת עכו הוא גם הגליל העליון
   const group = { 'ישראל': gs.filter(g => g.properties.il), 'מצרים': gs.filter(g => na(g) === 'מצרים'), 'כל יהודה ושומרון': gs.filter(g => na(g) === 'יו"ש') };
+  gs.forEach(g => (g.properties.g || [g.properties.n]).forEach(n => (group[n] ||= []).push(g)));
+  const home = new Set(Object.keys(group).filter(n => group[n].every(g => g.properties.il || na(g) === 'יו"ש')));
   const latlng = r => r.map(([x, y]) => [y, x]);
   const lines = (src, k) => (src[k] || []).map(a => pack(unzip(a, src.q))), lakes = src => src.lakes.map(r => r.map(a => latlng(unzip(a, src.q))));
   const tiles = Object.fromEntries(Object.entries(relief).map(([z, xs]) => [z, Object.fromEntries(Object.entries(xs).map(([x, ys]) => [x, new Set(ys)]))]));
   return {
-    names, tiles, areas: [...areas.keys(), ...Object.keys(group)],
+    names, tiles, home, areas: Object.keys(group),
     /** האזורים בשמות האלה, מאוחדים לשטח אחד. */
-    shape(list) { const hit = list.flatMap(n => group[n] || (areas.has(n) ? [areas.get(n)] : [])); if (!hit.length) return null; const m = T.merge(topo, [...new Set(hit)]); m.coordinates = m.coordinates.map(([out, ...holes]) => [out, ...holes.filter(r => size(r) > 1e-5)]); return m; },
+    shape(list) { const hit = list.flatMap(n => group[n] || []); if (!hit.length) return null; const m = T.merge(topo, [...new Set(hit)]); m.coordinates = m.coordinates.map(([out, ...holes]) => [out, ...holes.filter(r => size(r) > 1e-5)]); return m; },
     land: rings(gs), il: rings(group['ישראל']),
     coast: mesh((a, b) => a === b), border: mesh((a, b) => na(a) !== na(b) && !inner(na(a)) && !inner(na(b))), soft: mesh((a, b) => na(a) !== na(b) && (inner(na(a)) || inner(na(b)))),
     lakes: [...lakes(near), ...lakes(far)], rivers: [...lines(near, 'rivers'), ...lines(far, 'rivers')], far: lines(far, 'roads'),
@@ -122,8 +125,13 @@ function within(shape) {
 
 // ---------- המפה ----------
 /** הצבעים שאפשר לכתוב בגיליון בשמם. זירה בלי צבע מקבלת את הבא בתור. */
-const COLORS = { 'ירוק': '#2f9e62', 'כחול': '#3d6fb4', 'צהוב': '#e0b81c', 'כתום': '#d9702b', 'סגול': '#8e4fa8', 'אדום': '#c23b3b', 'טורקיז': '#1f8f96', 'ורוד': '#cc5f9c', 'חום': '#8a6236', 'אפור': '#6d7780' };
-export const tint = (name, i) => COLORS[name] || (/^#[0-9a-f]{6}$/i.test(name) ? name : Object.values(COLORS)[i % 10]);
+const COLORS = { 'ירוק': '#2f9e62', 'זית': '#80762f', 'צהוב': '#efd51f', 'כתום': '#e07527', 'אדום': '#d42f2f', 'כחול': '#3d6fb4', 'סגול': '#8e4fa8', 'טורקיז': '#1f8f96', 'ורוד': '#cc5f9c', 'חום': '#8a6236', 'אפור': '#6d7780' };
+export const tint = (name, i) => COLORS[name] || (/^#[0-9a-f]{6}$/i.test(name) ? name : Object.values(COLORS)[i % 11]);
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+/** אותו צבע, בהיר יותר: כך מסומן שטח האויב של אותה זירה. */
+export const pale = c => '#' + rgb(c).map(v => Math.round(v + (255 - v) * .4).toString(16).padStart(2, '0')).join('');
+/** האם סימון על הצבע הזה צריך להיות כהה. */
+export const bright = c => { const [r, g, b] = rgb(c); return r * .3 + g * .59 + b * .11 > 150; };
 
 export async function createMap(el) {
   const D = await load(), L = window.L, world = L.latLngBounds([L0[1], L0[0]], [L1[1], L1[0]]);
@@ -193,6 +201,8 @@ export async function createMap(el) {
       const shape = areas?.length ? D.shape(areas) : null;
       fit(shape && box(shape), !!animate);
     },
-    has: n => D.areas.includes(n)
+    has: n => D.areas.includes(n),
+    /** שטח בישראל, להבדיל משטח שמעבר לגבול. */
+    home: n => D.home.has(n)
   };
 }
