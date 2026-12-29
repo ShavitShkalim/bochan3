@@ -5,6 +5,9 @@ import { session } from './api.js';
 import { render } from './app.js';
 
 export const LANES = ['גדודי', 'פלוגה א', 'פלוגה ב', 'פלוגה ג', 'פלוגה ד', 'פלוגה ה'];
+// מופע ששמו מתחיל ב"זירת X" מקבל שורה משלו. שמות הזירות נקראים מהיומן ולא רשומים כאן.
+const ZONE = /^\s*(זירת\s+[^\s:()\-–]+)(?:\s*\(פלוגה\s+[א-ה]['׳]?\))?\s*[:\-–]?\s*/, COMPANY = /פלוגה\s+([א-ה])(?![א-ת])['׳]?\s*[:\-–]?\s*/;
+let lanes = LANES;
 const MARKS = ['בביצוע', 'הושלם', 'נדחה', 'בוטל'], MTAB = 'ביצוע לו"ז';
 export const marksWant = ['data', MTAB];
 const V = { mode: innerWidth < 700 ? 'list' : 'axis', lane: '', zoom: 'fit' };
@@ -14,31 +17,33 @@ const KINDS = [[/שינה|שנת/, 'sleep'], [/קרב מגע/, 'krav'], [/האק
 export const KIND_NAME = { war: 'אלון במלחמה', krav: 'קרב מגע', hack: 'האקתון', talk: 'תדרוך ועיבוד', nav: 'ניווט', sleep: 'שינה', misc: 'התארגנות וארוחות' };
 export function events() {
   const m = table(...marksWant), marks = new Map(m ? m.rows.map(r => [m.val(r, 'מזהה מופע'), m.val(r, 'סטטוס')]) : []);
-  return (get('events') || []).map(e => {
-    const hit = e.title.match(/פלוגה\s+([א-ה])(?![א-ת])['׳]?\s*[:\-–]?\s*/), lane = hit ? LANES.indexOf('פלוגה ' + hit[1]) : 0;
+  const raw = get('events') || [];
+  lanes = [...LANES, ...new Set([...raw].sort((a, b) => ms(a.start) - ms(b.start)).map(e => e.title.match(ZONE)?.[1]).filter(Boolean))];
+  return raw.map(e => {
+    const zone = e.title.match(ZONE), hit = zone || e.title.match(COMPANY), lane = hit ? lanes.indexOf(zone ? zone[1] : 'פלוגה ' + hit[1]) : 0;
     const name = (hit ? e.title.replace(hit[0], ' ').trim() : e.title) || e.title;
     const from = ms(e.start), to = Math.max(from, ms(e.end));
-    return { ...e, name, lane, from, to, min: (to - from) / 6e4, kind: (KINDS.find(k => k[0].test(name)) || [0, 'misc'])[1], mark: marks.get(e.id) || '' };
+    return { ...e, name, lane, laneName: lanes[lane], pre: zone ? zone[0] : '', from, to, min: (to - from) / 6e4, kind: (KINDS.find(k => k[0].test(name)) || [0, 'misc'])[1], mark: marks.get(e.id) || '' };
   }).sort((a, b) => a.from - b.from || a.lane - b.lane);
 }
 /** תחילת הבוחן: מופע ההקפצה, ואם אין כזה המופע הראשון. */
 export const startOf = es => es.find(e => /הקפצה/.test(e.name)) || es[0];
 const range = e => `<bdi>${hm(e.start)}${e.min ? '-' + hm(e.end) : ''}</bdi>`;
 
-/** ציר זמן לפי פלוגה. fit: כל הבוחן ברוחב המסך. */
+/** ציר זמן לפי זירה או פלוגה. fit: כל הבוחן ברוחב המסך. */
 export function gantt(es, { fit, dark } = {}) {
   if (!es.length) return '';
   const H = 36e5, a = Math.floor(es[0].from / H) * H, b = Math.ceil(Math.max(...es.map(e => e.to)) / H) * H, len = b - a, hours = len / H;
   const pct = t => (t - a) / len * 100, step = fit ? (hours > 30 ? 6 : 3) : 1, n = ms(now());
   const ticks = [];
   for (let t = a; t <= b; t += H) { const h = new Date(t).getUTCHours(); if (h % step === 0 && t < b) ticks.push(`<i style="inset-inline-start:${pct(t)}%"${h ? '' : ' class="mid"'}>${h ? String(h).padStart(2, '0') + ':00' : `<b>יום ${dayName(iso(t))}</b>`}</i>`); }
-  const lanes = LANES.map((name, l) => {
+  const rowsHtml = lanes.map((name, l) => {
     const rows = [];
     es.filter(e => e.lane === l).forEach(e => { let r = rows.findIndex(x => x <= e.from); if (r < 0) r = rows.push(0) - 1; rows[r] = Math.max(e.to, e.from + (fit ? 0 : 12e5)); e.y = r; });
     if (!rows.length) return '';
     return `<div class="lane"><span class="ln">${name}</span><div class="lr" style="--n:${rows.length}">${es.filter(e => e.lane === l).map(e => `<button class="ev k-${e.kind}${e.mark ? ' m' + MARKS.indexOf(e.mark) : ''}${n >= e.from && n < e.to ? ' live' : ''}${fit && (e.to - e.from) / len < .046 ? ' sm' : ''}" data-act="event" data-id="${esc(e.id)}" style="inset-inline-start:${pct(e.from)}%;width:${Math.max((e.to - e.from) / len * 100, .35)}%;--y:${e.y}" title="${esc(e.name)}, ${hm(e.start)}-${hm(e.end)}"><span>${esc(e.name)}</span>${fit ? '' : `<small>${range(e)}</small>`}</button>`).join('')}</div></div>`;
   }).join('');
-  return `<div class="gscroll" data-keep="g${fit ? 'f' : 'z'}" tabindex="0" role="region" aria-label="ציר הזמן לפי פלוגה"><div class="gantt${fit ? ' fit' : ''}${dark ? ' dark' : ''}" style="--h:${hours}"><div class="ax">${ticks.join('')}</div>${lanes}${n >= a && n <= b ? `<div class="nl"><i style="inset-inline-start:${pct(n)}%"><b>עכשיו</b></i></div>` : ''}</div></div>`;
+  return `<div class="gscroll" data-keep="g${fit ? 'f' : 'z'}" tabindex="0" role="region" aria-label="ציר הזמן לפי זירה או פלוגה"><div class="gantt${fit ? ' fit' : ''}${dark ? ' dark' : ''}" style="--h:${hours}"><div class="ax">${ticks.join('')}</div>${rowsHtml}${n >= a && n <= b ? `<div class="nl"><i style="inset-inline-start:${pct(n)}%"><b>עכשיו</b></i></div>` : ''}</div></div>`;
 }
 
 /** גולל את הציר אל השעה הנוכחית, ולפני הבוחן אל תחילתו. */
@@ -52,15 +57,15 @@ export const schedule = {
   html() {
     const headHtml = p => `<div class="ph"><div><h1>לו"ז</h1><p>${p}</p></div><div class="act"><button class="go" data-act="event-new">${icon('plus')}מופע חדש</button></div></div>`;
     if (!loaded('events')) return headHtml('') + (status.errors.events ? empty('היומן לא נטען', status.errors.events) : loading);
-    const all = events(), es = all.filter(e => !V.lane || e.lane === 0 || LANES[e.lane] === V.lane), n = ms(now());
+    const all = events(), es = all.filter(e => !V.lane || e.lane === 0 || e.laneName === V.lane), n = ms(now());
     if (!all.length) return headHtml('') + empty('היומן ריק', 'מופע שתוסיפו כאן ייכנס ליומן Google.');
     const days = [...new Set(es.map(e => e.start.slice(0, 10)))];
     return headHtml(`השעות נקראות מהיומן "בוחן 3 אלון 6", ושינוי כאן נכתב אליו`) + `
     <div class="tools"><div class="seg" role="group" aria-label="תצוגה">${[['axis', 'ציר זמן'], ['list', 'רשימה']].map(([k, t]) => `<button data-act="smode" data-k="${k}" aria-pressed="${V.mode === k}">${t}</button>`).join('')}</div>
     ${V.mode === 'axis' ? `<div class="seg" role="group" aria-label="קנה מידה">${[['fit', 'כל הבוחן'], ['hour', 'לפי שעות']].map(([k, t]) => `<button data-act="szoom" data-k="${k}" aria-pressed="${V.zoom === k}">${t}</button>`).join('')}</div>` : ''}
-    <select id="sl" data-ch="slane" aria-label="פלוגה" class="${V.lane ? 'on' : ''}">${options(LANES.slice(1), V.lane, { empty: 'כל הפלוגות' })}</select></div>
+    <select id="sl" data-ch="slane" aria-label="זירה או פלוגה" class="${V.lane ? 'on' : ''}">${options(lanes.filter((l, i) => i && all.some(e => e.lane === i)), V.lane, { empty: all.some(e => e.pre) ? 'כל הזירות' : 'כל הפלוגות' })}</select></div>
     ${V.mode === 'axis' ? gantt(es, { fit: V.zoom === 'fit' }) + `<div class="legend">${[...new Set(es.map(e => e.kind))].map(k => `<span><i class="k-${k}"></i>${KIND_NAME[k]}</span>`).join('')}</div>` : ''}
-    <div class="days">${V.mode === 'list' ? days.map(d => `<section class="day"><h2>יום ${dayName(d)} <span>${dm(d)}</span></h2><ol>${es.filter(e => e.start.startsWith(d)).map(e => `<li class="${n >= e.to ? 'past' : n >= e.from ? 'live' : ''}"><button data-act="event" data-id="${esc(e.id)}"><i class="bar k-${e.kind}"></i><span class="hr">${range(e)}</span><span class="nm">${esc(e.name)}${e.lane ? `<em>${LANES[e.lane]}</em>` : ''}</span><span class="ln2">${e.mark ? `<b class="mk m${MARKS.indexOf(e.mark)}">${e.mark}</b>` : e.min ? span(e.min) : ''}</span></button></li>`).join('')}</ol></section>`).join('') : ''}</div>`;
+    <div class="days">${V.mode === 'list' ? days.map(d => `<section class="day"><h2>יום ${dayName(d)} <span>${dm(d)}</span></h2><ol>${es.filter(e => e.start.startsWith(d)).map(e => `<li class="${n >= e.to ? 'past' : n >= e.from ? 'live' : ''}"><button data-act="event" data-id="${esc(e.id)}"><i class="bar k-${e.kind}"></i><span class="hr">${range(e)}</span><span class="nm">${esc(e.name)}${e.lane ? `<em>${esc(e.laneName)}</em>` : ''}</span><span class="ln2">${e.mark ? `<b class="mk m${MARKS.indexOf(e.mark)}">${e.mark}</b>` : e.min ? span(e.min) : ''}</span></button></li>`).join('')}</ol></section>`).join('') : ''}</div>`;
   },
   after(first) { if (first) placed = false; if (!placed && loaded('events')) { placed = true; focusAxis(); } }
 };
@@ -73,11 +78,11 @@ const saveEvent = (e, set, msg, o) => {
 const TIMEDAY = (d, t) => d + ' ' + t;
 
 function form(e) {
-  const es = events(), base = e || { title: '', name: '', lane: V.lane ? LANES.indexOf(V.lane) : 0, start: (startOf(es)?.start || now()).slice(0, 10) + ' 12:00', end: (startOf(es)?.start || now()).slice(0, 10) + ' 13:00', desc: '', place: '' };
+  const es = events(), base = e || { title: '', name: '', lane: Math.max(0, lanes.indexOf(V.lane)), start: (startOf(es)?.start || now()).slice(0, 10) + ' 12:00', end: (startOf(es)?.start || now()).slice(0, 10) + ' 13:00', desc: '', place: '' };
   const d = open(e ? e.name : 'מופע חדש', `<form id="ef">
     ${e ? `<fieldset><legend>סימון ביצוע</legend><div class="chips">${MARKS.map(m => `<button type="button" class="chip" data-m="${m}" aria-pressed="${e.mark === m}">${m}</button>`).join('')}</div></fieldset>` : ''}
     <label for="e-name">שם המופע</label><input id="e-name" maxlength="180" required value="${esc(base.name)}">
-    <label for="e-lane">למי</label><select id="e-lane">${options(LANES, LANES[base.lane])}</select>
+    <label for="e-lane">למי</label><select id="e-lane">${options(lanes, lanes[base.lane])}</select>
     <div class="g2 w"><div><label for="e-d1">התחלה</label><div class="dt"><input id="e-d1" type="date" required value="${base.start.slice(0, 10)}"><input id="e-t1" type="time" required aria-label="שעת התחלה" value="${hm(base.start)}"></div></div>
     <div><label for="e-d2">סיום</label><div class="dt"><input id="e-d2" type="date" required value="${base.end.slice(0, 10)}"><input id="e-t2" type="time" required aria-label="שעת סיום" value="${hm(base.end)}"></div></div></div>
     <div class="chips" aria-label="הזזה מהירה">${[-15, 15, 30, 60].map(m => `<button type="button" class="chip" data-mv="${m}">${m < 0 ? 'הקדמה ב-15 דק׳' : 'דחייה ב-' + (m === 60 ? 'שעה' : m + ' דק׳')}</button>`).join('')}</div>
@@ -93,8 +98,8 @@ function form(e) {
   $$('[data-m]', d).forEach(b => { b.onclick = () => { close(); mark(e, e.mark === b.dataset.m ? '' : b.dataset.m); }; });
   $('#ef', d).onsubmit = ev => {
     ev.preventDefault();
-    const name = $('#e-name').value.trim(), lane = LANES.indexOf($('#e-lane').value);
-    const set = { title: e && name === e.name && lane === e.lane ? e.title : (lane > 0 ? LANES[lane] + '׳: ' : '') + name, start: val(1), end: val(2), desc: $('#e-desc').value.trim(), place: $('#e-place').value.trim() };
+    const name = $('#e-name').value.trim(), lane = lanes.indexOf($('#e-lane').value);
+    const set = { title: e && name === e.name && lane === e.lane ? e.title : (lane >= LANES.length ? e && lane === e.lane ? e.pre : lanes[lane] + ': ' : lane > 0 ? LANES[lane] + '׳: ' : '') + name, start: val(1), end: val(2), desc: $('#e-desc').value.trim(), place: $('#e-place').value.trim() };
     if (!name) return;
     if (!(ms(set.end) > ms(set.start))) { $('#e-err').textContent = 'שעת הסיום צריכה להיות אחרי שעת ההתחלה.'; return; }
     close();

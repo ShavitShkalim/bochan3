@@ -15,7 +15,7 @@ function hero(es) {
   const until = (x.from - n) / 6e4;
   let title, sub;
   if (n >= end) { title = 'הבוחן הסתיים'; sub = `המופע האחרון היה ביום ${dayName(es.at(-1).start)}, ${dm(es.at(-1).start)}`; }
-  else if (live.length || n >= x.from) { title = live.length ? [...new Set(live.filter(e => e.kind !== 'misc' || live.length === 1).map(e => e.name))].slice(0, 2).join(' · ') || live[0].name : 'בין מופעים'; sub = next.length ? `הבא בתור: ${next.filter(e => e.from === at).map(e => e.name + (e.lane ? ` (${LANES[e.lane]})` : '')).join(', ')}, ב-${hm(next[0].start)}, בעוד ${span((at - n) / 6e4)}` : ''; }
+  else if (live.length || n >= x.from) { title = live.length ? [...new Set(live.filter(e => e.kind !== 'misc' || live.length === 1).map(e => e.name))].slice(0, 2).join(' · ') || live[0].name : 'בין מופעים'; sub = next.length ? `הבא בתור: ${next.filter(e => e.from === at).map(e => e.name + (e.lane ? ` (${e.laneName})` : '')).join(', ')}, ב-${hm(next[0].start)}, בעוד ${span((at - n) / 6e4)}` : ''; }
   else { const d = Math.round((ms(x.start.slice(0, 10)) - ms(today())) / 864e5); title = d > 1 ? `עוד ${d} ימים לבוחן` : until > 1440 || d === 1 ? 'הבוחן מתחיל מחר' : `הבוחן מתחיל בעוד ${span(until)}`; sub = `${x.name}, יום ${dayName(x.start)} ${dm(x.start)} בשעה ${hm(x.start)}`; }
   return `<section class="hero"><div class="in"><div class="ht"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div><a class="btn" href="#/schedule">ללו"ז המלא</a></div>${gantt(es, { fit: true, dark: true })}
   <div class="legend">${[...new Set(es.map(e => e.kind))].map(k => `<span><i class="k-${k}"></i>${KIND_NAME[k]}</span>`).join('')}</div></div></section>`;
