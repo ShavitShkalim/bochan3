@@ -128,4 +128,4 @@ dialog:not(.mini){width:100vw;max-width:100vw;margin:auto 0 0;border-radius:18px
 .ph .act{width:100%}.ph .act>*{flex:1 1 auto}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* הסבר שכתוב בגיליון מעל שורת הכותרות */
-.tnote{max-width:75ch;margin-bottom:16px;padding:10px 14px;border-radius:8px;background:var(--soft);line-height:1.5}
+.tnote{white-space:pre-line;max-width:75ch;margin-bottom:16px;padding:10px 14px;border-radius:8px;background:var(--soft);line-height:1.5}
