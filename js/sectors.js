@@ -24,7 +24,9 @@ export const tab = T;
 const ZONES = ['data', 'זירות במפה'], ROOMS = ['data', 'חמ"לים'], LOG = ['data', 'יומן אירועים'];
 /** קובץ ניהול התרחיש מזוהה לפי שמו בתיקייה. אם יש כמה, החדש ביותר. */
 export const scenario = () => (get('files') || []).filter(f => f.type === SHEET && /ניהול התרחיש/.test(f.name)).sort((a, b) => b.at - a.at)[0]?.id;
-const RUN = 'מהלך הבוחן';
+const RUN = 'מהלך הבוחן', CHECK = 'ממתין לבדיקה';
+/** הקישור לטבלה שבה מעדכנים את הסטטוס של אירועי התרחיש. */
+export const runLink = () => `#/tables/${encodeURIComponent(scenario() || '')}/${encodeURIComponent(RUN)}`;
 const sc = name => { const f = scenario(); return f && table(f, name); };
 
 export function want() {
@@ -153,7 +155,19 @@ export function picture() {
   });
   const sectors = zones.flatMap(z => z.sectors);
   const n = ms(now()), main = es.filter(e => !e.lane && !['בוטל', 'נדחה'].includes(e.mark));
-  return { zones, sectors, stage, hasStage: drops.length > 0, scenario: !!scenario(), waiting: !loaded('files') || (!!scenario() && !sc(RUN) && !status.errors[key(scenario(), RUN)]), running: main.filter(e => n >= e.from && n < e.to), coming: main.find(e => e.from > n), forces, posts, incs, open: incs.filter(i => i.status !== CLOSED), man: sum(forces), stale: sectors.filter(s => s.stale) };
+  return { zones, sectors, stage, drops: drops.filter(d => d.open), hasStage: drops.length > 0, scenario: !!scenario(), waiting: !loaded('files') || (!!scenario() && !sc(RUN) && !status.errors[key(scenario(), RUN)]), running: main.filter(e => n >= e.from && n < e.to), coming: main.find(e => e.from > n), forces, posts, incs, open: incs.filter(i => i.status !== CLOSED), man: sum(forces), stale: sectors.filter(s => s.stale) };
+}
+
+/** מה מחכה עכשיו לטיפול של המנהלת, מהדחוף לפחות דחוף. גזרות וחמ"לים מקובצים לשורה אחת, כדי שהרשימה תישאר קצרה. */
+export function todo(p) {
+  const idle = p.incs.filter(i => i.status === INC[0]), one = (k, l) => l.map(x => ({ k, x })), group = (k, l) => l.length ? [{ k, l }] : [];
+  // לזירה עם כמה גזרות לא חייבים לכתוב גם תמונה כללית
+  const blank = p.sectors.filter(s => !s.text && !s.stale && (s.part || p.zones.find(z => z.name === s.zone).sectors.length === 1));
+  return [
+    ...one('inc', idle.filter(i => i.urgent)), ...one('drop', p.drops.filter(d => d.status === CHECK)), ...one('behind', p.sectors.filter(s => s.behind)),
+    ...p.zones.flatMap(z => group('post', z.posts.filter(x => x.have === 0))), ...group('old', p.sectors.filter(s => s.stale && !s.behind)), ...one('inc', idle.filter(i => !i.urgent)),
+    ...group('blank', blank), ...(p.forces.length ? [] : [{ k: 'force' }]), ...group('crew', p.zones.filter(z => z.posts.length && z.posts.every(x => x.have == null)))
+  ];
 }
 
 /** מה השתנה לאחרונה, מכל הלשוניות יחד. zone: רק בזירה הזאת. */
