@@ -116,7 +116,7 @@ export const mapsView = {
   html: () => `<h1 class="vh">מפות</h1><div class="mbar"><nav class="seg" aria-label="חמ&quot;לים">${ROOMS.map(([id, n]) => `<a id="mt-${id}" href="#/maps/${id}"${id === room ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav><div class="act end"><a class="btn" href="#/tables/data/${encodeURIComponent('זירות במפה')}">${icon('table')}<span>עריכת הזירות</span></a><button data-act="mpass">${icon('key')}<span>סיסמאות</span></button></div></div>${HOLD}`,
   after: mount
 };
-/** המסך היחיד של חמ"ל שנכנס עם הסיסמה שלו. */
+/** המפה של חמ"ל שנכנס עם הסיסמה שלו. */
 export const roomView = { want: () => ({ tables: [], war: room }), enter() { room = session.room; }, html: () => `<h1 class="vh">המפה של ${esc(roomName(session.room))}</h1>${HOLD}`, after: mount };
 /** יציאה: שום דבר מהחמ"ל הקודם לא נשאר על המסך. */
 export function forget() { map?.map.remove(); map = null; broken = shown = ''; fold = narrow(); drawn = { room: '', sig: '', area: '' }; side.innerHTML = msg.innerHTML = ''; for (const k in views) delete views[k]; const m = $('.mp-map', el), n = m.cloneNode(false); n.className = 'mp-map'; m.replaceWith(n); }
@@ -143,7 +143,7 @@ async function passwords() {
   const d = open('סיסמאות החמ"לים', `<div id="pw">${loading}</div>`, true), box = $('#pw', d);
   let list = [], edit = '';
   const paint = () => {
-    box.innerHTML = `<p class="mute">כל סיסמה פותחת רק את המפה של אותו חמ"ל. חמ"ל מנהלת נכנס עם סיסמת הסגל ורואה הכול.</p><ul class="pw">${list.map(r => `<li><b>${esc(roomName(r.id))}</b>${edit === r.id
+    box.innerHTML = `<p class="mute">כל סיסמה פותחת רק את המפה ואת המשימות של אותו חמ"ל. חמ"ל מנהלת נכנס עם סיסמת הסגל ורואה הכול.</p><ul class="pw">${list.map(r => `<li><b>${esc(roomName(r.id))}</b>${edit === r.id
       ? `<form data-id="${r.id}"><input id="pw-n" dir="ltr" minlength="8" maxlength="40" placeholder="ריק: סיסמה אקראית" aria-label="סיסמה חדשה ל${esc(roomName(r.id))}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="go">שמירה</button><button type="button" class="txt" data-x>ביטול</button><small>מי שמחובר עם הסיסמה הקודמת ינותק.</small></form>`
       : `<code dir="ltr">${esc(r.password)}</code><span class="act"><button data-c="${r.id}">${icon('copy')}העתקה</button><button data-l="${r.id}">${icon('link')}קישור</button><button data-e="${r.id}">החלפה</button></span>`}</li>`).join('')}</ul>`;
     const row = id => list.find(r => r.id === id);

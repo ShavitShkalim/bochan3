@@ -8,13 +8,13 @@ import { tablesView, editing } from './tables.js';
 import { filesView } from './files.js';
 import { mapsView, roomView, roomName, forget } from './maps.js';
 import { drillView, quiet as quietStaff } from './drill.js';
-import { dutyView, ROOM as DUTY, quiet as quietDuty } from './duty.js';
+import { dutyView, quiet as quietDuty } from './duty.js';
 import { ROOMS } from './config.js';
 
 const ROUTES = { '': [home, 'מבט על', 'home'], events: [drillView, 'אירועים', 'drop'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], maps: [mapsView, 'מפות', 'map'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
-/** חמ"ל שנכנס עם הסיסמה שלו רואה רק את המפה שלו, והחמ"ל הגדודי גם את המשימות שלו. גם השרת לא נותן להם יותר מזה. */
-const ROOM_ROUTES = { '': [roomView, 'מפה', 'map'] }, DUTY_ROUTES = { '': [dutyView, 'משימות', 'board'], map: [roomView, 'מפה', 'map'] };
-const routes = () => !session.room ? ROUTES : session.room === DUTY ? DUTY_ROUTES : ROOM_ROUTES;
+/** חמ"ל שנכנס עם הסיסמה שלו רואה רק את המשימות ואת המפה שלו. גם השרת לא נותן לו יותר מזה. */
+const ROOM_ROUTES = { '': [dutyView, 'משימות', 'board'], map: [roomView, 'מפה', 'map'] };
+const routes = () => session.room ? ROOM_ROUTES : ROUTES;
 const main = $('#main');
 let route = '', last = '', inside = false;
 
@@ -47,7 +47,7 @@ export function render(force) {
 
 // ---------- תפריט המסכים ----------
 const top = $('#top'), burger = $('#menu');
-/** פותח או סוגר את התפריט. לחמ"ל יש מסך אחד או שניים, והם תמיד גלויים בראש הדף. לכן אצלו הכפתור מוסתר. */
+/** פותח או סוגר את התפריט. לחמ"ל יש שני מסכים, והם תמיד גלויים בראש הדף. לכן אצלו הכפתור מוסתר. */
 function menu(on) {
   if (!on && $('#nav').contains(document.activeElement)) burger.focus();
   top.classList.toggle('open', on);
@@ -87,8 +87,8 @@ function onHash() {
   refresh();
 }
 addEventListener('hashchange', () => { close(); menu(false); onHash(); });
-// החמ"ל הגדודי מקבל את המשימות בכל מסך, כדי שהתראה תגיע גם מעל המפה
-watch(() => { const w = view().want(); return session.room === DUTY ? { ...w, tasks: true, alert: true } : w; });
+// חמ"ל מקבל את המשימות בכל מסך, כדי שהתראה תגיע גם מעל המפה
+watch(() => { const w = view().want(); return session.room ? { ...w, tasks: true, alert: true } : w; });
 onChange(() => { if (status.state === 'auth') return login('הסיסמה הוחלפה. צריך להיכנס מחדש', session.room || 'hq'); render(); });
 setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
 

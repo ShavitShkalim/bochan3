@@ -1,4 +1,4 @@
-// קבצים שהחמ"ל הגדודי מצרף להגשה: בחירה, גרירה או הדבקה, ושליחה לדרייב רגע לפני ההגשה עצמה.
+// קבצים שחמ"ל מצרף להגשה: בחירה, גרירה או הדבקה, ושליחה לדרייב רגע לפני ההגשה עצמה.
 import { session, call, get, TASKS } from './api.js';
 import { $, esc, icon, act, toast, hm, now } from './ui.js';
 import { render } from './app.js';
@@ -22,7 +22,7 @@ export function attach(r) {
   if (!limits()) return '';
   const id = esc(r.id), b = boxes.get(r.id), off = b?.busy ? ' disabled' : '';
   const li = (name, info, data) => `<li>${icon('doc')}<bdi>${esc(name)}</bdi>${info}<button type="button" class="ic" data-act="fdel" data-id="${id}" ${data}${off} aria-label="הסרת ${esc(name)}">${icon('x')}</button></li>`;
-  const all = kept(r).map(f => li(f.name, '<small>הוגש קודם</small>', `data-key="${esc(f.key)}"`)).concat((b?.add || []).map(f => li(f.name, `<small dir="ltr">${size(f.file.size)}</small>${STATE[f.state] || ''}`, `data-n="${f.n}"`)));
+  const all = kept(r).map(f => li(f.name, '<small>הוגש קודם</small>', `data-key="${esc(f.key)}"`)).concat((b?.add || []).map(f => li(f.name, f.file ? `<small dir="ltr">${size(f.file.size)}</small>${STATE[f.state] || ''}` : `<small>${esc(f.from)}</small>`, `data-n="${f.n}"`)));
   return `<div class="att">${all.length ? `<ul class="fl">${all.join('')}</ul>` : ''}<button type="button" class="pick" data-act="fpick" data-id="${id}"${off}>${icon('clip')}צירוף קבצים</button><small class="mute"><span class="pc">אפשר גם לגרור לכאן קבצים או להדביק צילום מסך. </span>עד ${limits().mb} MB לקובץ.</small></div>`;
 }
 
@@ -39,7 +39,7 @@ function add(id, files) {
   if (!r || !lim || !files.length || busy(id)) return;
   const b = box(id), no = [];
   for (const file of files) {
-    if (b.add.some(f => f.file.name === file.name && f.file.size === file.size && f.file.lastModified === file.lastModified)) continue;
+    if (b.add.some(f => f.file?.name === file.name && f.file.size === file.size && f.file.lastModified === file.lastModified)) continue;
     if (attached(r).length >= lim.max) { no.push(`אפשר לצרף עד ${lim.max} קבצים`); break; }
     if (!file.size) { no.push(`${file.name}: הקובץ ריק, או שזאת תיקייה`); continue; }
     if (file.size > lim.mb * MB) { no.push(`${file.name}: גדול מ-${lim.mb} MB. אפשר להעלות אותו לדרייב ולהדביק קישור`); continue; }
@@ -47,6 +47,16 @@ function add(id, files) {
   }
   render();
   if (no.length) toast(no.slice(0, 2).join('. '), { bad: true });
+}
+/** קבצים שכבר בדרייב, למשל מהגשה של פלוגה. הם מצטרפים להגשה בלי לעלות שוב. מחזיר כמה נוספו. */
+export function include(r, files) {
+  const lim = limits(), have = new Set(attached(r).map(f => f.key)), add = files.filter(f => !have.has(f.key));
+  if (!lim || busy(r.id) || !add.length) return 0;
+  const room = lim.max - attached(r).length, b = box(r.id);
+  add.slice(0, room).forEach(f => { if ((r.files || []).some(x => x.key === f.key)) b.off.delete(f.key); else b.add.push({ n: ++n, name: f.name, key: f.key, from: f.from, state: '' }); });
+  render();
+  if (add.length > room) toast(`אפשר לצרף עד ${lim.max} קבצים, ולכן לא כולם נוספו`, { bad: true });
+  return Math.min(add.length, room);
 }
 act({
   fpick: b => { target = b.dataset.id; input.click(); },
@@ -89,4 +99,4 @@ export async function upload(r) {
   } finally { b.busy = ''; render(); }
   return [...new Map(attached(r).map(f => [f.key, { name: f.name, key: f.key }])).values()];
 }
-addEventListener('beforeunload', e => { if (session.room && [...boxes.values()].some(b => b.add.length)) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (session.room && [...boxes.values()].some(b => b.add.some(f => f.file))) e.preventDefault(); });

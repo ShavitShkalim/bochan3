@@ -1,4 +1,4 @@
-/* ניהול האירועים, והמשימות של החמ"ל הגדודי */
+/* ניהול האירועים, והמשימות של החמ"לים */
 :root{--fix:light-dark(#b3361e,#f08a70)}
 .rs{--rc:var(--s0);display:inline-block;flex:none;font-size:14px;font-weight:500;line-height:1.5;padding:1px 10px;border-radius:9px;white-space:nowrap;color:var(--ink);background:color-mix(in srgb,var(--rc),transparent 84%)}
 .r-down{--rc:var(--s1)}.r-wait{--rc:var(--acc)}.r-fix{--rc:var(--fix)}.r-ok{--rc:var(--s3)}
@@ -49,15 +49,24 @@ dialog.wide{width:min(820px,calc(100vw - 24px))}.dn{display:flex;gap:9px;align-i
 .cks label{display:flex;gap:11px;align-items:start;margin:0;padding:8px 0;font-weight:400;cursor:pointer;border-bottom:1px solid var(--line)}.cks input{width:20px;height:20px;min-height:0;flex:none;margin:2px 0 0;accent-color:var(--s3)}
 .efm section{margin-top:24px}.efm section h3{margin:0;padding-bottom:6px;border-bottom:2px solid var(--ink)}dialog form>.act.stick{position:sticky;bottom:-22px;margin:18px -24px -22px;padding:12px 24px;background:var(--bg);border-top:1px solid var(--line);z-index:1}
 
-/* המסך של החמ"ל הגדודי */
+/* המסך של חמ"ל */
 .ph.duty,div.duty{max-width:1180px;margin-inline:auto}.duty.look{margin-inline:0}
 .jobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:18px;align-items:start}
 .job{padding:18px 20px;border-radius:14px;border:1px solid color-mix(in srgb,var(--rc),var(--bg) 55%);background:var(--card);box-shadow:inset 0 5px 0 var(--rc);font-size:17px}.job>*+*{margin-top:12px}
 .job header{display:flex;align-items:start;justify-content:space-between;gap:12px}.job h2{font-size:23px;overflow-wrap:anywhere}.job .meta{display:flex;flex-wrap:wrap;gap:2px 18px;color:var(--mute);font-size:16px;margin-top:6px}.job .got{font-size:15px}
 .job label{display:block;font-weight:500;margin-bottom:5px}.job textarea{field-sizing:content;min-height:112px;max-height:50vh}.job .act{margin-top:10px}.job .go,.ack{min-height:48px;padding:0 22px}.ack{border-color:var(--go);color:var(--link)}
 .job.r-wait{font-size:16px}.job.r-wait h2{font-size:20px}.job.r-wait>.rich{color:var(--mute);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
-.dh2{margin:34px 0 12px}.dones li{border-bottom:1px solid var(--line)}.dones summary{display:flex;align-items:center;gap:12px;min-height:48px;color:var(--ink);list-style-position:inside}.dones summary span:nth-child(2){flex:1}.dones details>div{margin:4px 0 14px}
+.dh2{margin:34px 0 12px}.dones>li{border-bottom:1px solid var(--line)}.dones summary{display:flex;align-items:center;gap:12px;min-height:48px;color:var(--ink);list-style-position:inside}.dones summary span:nth-child(2){flex:1}.dones details>div{margin:4px 0 14px}
 .room #nav:has(a){flex-direction:row;align-items:center;height:100%;overflow:visible}.room #nav a{align-self:stretch;min-height:0;padding:0 12px;gap:8px;font-size:16px}.room #nav a[aria-current]{background:none}.room #nav a[aria-current]::after{inset:auto 10px 0;width:auto;height:4px;border-radius:4px 4px 0 0}.room #nav b+a{margin-inline-start:14px}
+
+/* הורדה לזירות */
+.pts{padding:12px 14px;border-radius:11px;background:var(--soft);font-size:16px}.pts header{align-items:center}.pts h3{margin:0}.pts h3 small{font-weight:400;color:var(--mute);margin-inline-start:6px}.job .pts header .go{min-height:44px;padding:0 16px}.pts header .i{width:18px;height:18px}
+.pt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}.pts ul{margin-top:10px}.pt>div{min-width:0}.pt p{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;overflow-wrap:anywhere}.pt .mute{font-size:15px}.pt .late,.pt .soon{color:var(--accink)}.pt.dim>div{opacity:.65}.job .pt>button{flex:none;min-height:42px;padding:0 16px}.pts>.unseen{margin-top:8px}
+.mrg{margin-bottom:8px;border-style:dashed;color:var(--link)}.fl .txt{min-height:36px;padding:0 8px;margin-inline:-8px;text-align:start;white-space:normal}
+.plan{padding:12px 16px;border-radius:9px;background:color-mix(in srgb,var(--s3),transparent 88%)}.plan .rich{margin-top:4px}.dones .pts{background:none;border:1px solid var(--line);margin-bottom:14px}
+.cat{list-style:decimal;padding-inline-start:22px;margin-top:8px}.cat li{padding:10px 0;border-bottom:1px solid var(--line)}.cat li::marker{color:var(--mute)}.cat .chips{margin-top:8px}.cat small{display:block;margin-top:5px}
+.zt label small{font-weight:400;color:var(--mute)}.zt textarea{field-sizing:content;min-height:96px;max-height:40vh}.zt p:empty{display:none}.dn .rs{align-self:center}.dn small{color:var(--mute)}
+.sp li{border-bottom:1px solid var(--line)}.sp summary{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink)}.sp summary::after{content:'';width:8px;height:8px;margin-inline-start:auto;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg)}.sp [open]>summary::after{transform:rotate(225deg)}.sp summary small{color:var(--mute);font-weight:400}.sp details>*+*{margin-top:8px}.sp details[open]{padding-bottom:12px}.ckg .sp details{margin-top:0}
 
 @media(max-width:900px){
 .dr{display:block}.el{position:static;max-height:none;overflow:visible}.dr.open .el{display:none}.dr:not(.open) .ed{display:none}.ed .back{display:inline-block;padding:4px 0 12px}.now:has(+.dr.open),.ph:has(~.dr.open) .act{display:none}}

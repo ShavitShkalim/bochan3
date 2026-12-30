@@ -47,7 +47,7 @@ function store(k, v) { base.set(k, v); rebuild(k); }
 
 /**
  * מה המסך צריך: טבלאות, אירועים וקבצים, או war עם שם החמ"ל כשמוצגת מפה.
- * tasks: גם המשימות של החמ"ל הגדודי. alert: להמשיך לסנכרן כשהלשונית ברקע, כדי שהתראה תגיע.
+ * tasks: גם המשימות של אותו חמ"ל. alert: להמשיך לסנכרן כשהלשונית ברקע, כדי שהתראה תגיע.
  */
 let want = () => ({ tables: [] }), timer = 0, running = null, lastWrite = 0, wait = 8000, stopped = true;
 export function watch(fn) { want = fn; }

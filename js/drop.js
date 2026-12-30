@@ -1,11 +1,14 @@
-// משותף למנהלת ולחמ"ל הגדודי: מצבי המשימה, שעונים, נוסח ההודעה והתראות.
-import { $$, esc, icon, link, now, hm, span } from './ui.js';
+// משותף למנהלת ולחמ"לים: מצבי המשימה, שעונים, נוסח ההודעה והתראות.
+import { LS } from './api.js';
+import { $, $$, esc, icon, link, now, hm, span } from './ui.js';
 
 /** הסטטוסים כמו ברשימה שבגיליון, לפי סדר החיים של משימה. */
 export const S = { plan: 'מתוכנן', down: 'ירד', wait: 'ממתין לבדיקה', fix: 'חזר לתיקון', ok: 'אור ירוק', off: 'בוטל', skip: 'לא מתוכנן לרדת' };
-const KIND = Object.fromEntries(Object.entries(S).map(([k, v]) => [v, k]));
+/** רק במשימות של זירות: תוצר שהחמ"ל הגדודי קיבל, ומשימה פתוחה של אירוע שכבר נסגר. */
+export const GOT = 'התקבל', SHUT = 'נסגר';
+const KIND = { ...Object.fromEntries(Object.entries(S).map(([k, v]) => [v, k])), [GOT]: 'ok', [SHUT]: 'off' };
 export const kind = s => KIND[s] || 'plan';
-/** משימות שנמצאות עכשיו אצל החמ"ל הגדודי, או שמחכות למנהלת. */
+/** משימות שנמצאות עכשיו אצל מי שקיבל אותן, או שמחכות לבדיקה. */
 export const live = s => s === S.down || s === S.wait || s === S.fix;
 export const mark = (s, text) => `<span class="rs r-${kind(s)}">${esc(text || s)}</span>`;
 
@@ -29,10 +32,23 @@ export function tick() {
 }
 setInterval(tick, 5000);
 
+const TIMES = [0, 5, 10, 15, 20, 30, 45, 60];
+/** בחירת זמן להגשה. מחזיר פונקציה שנותנת את השעה, או ריק. */
+export function pickDue(box, start) {
+  let m = start;
+  const draw = () => { box.innerHTML = TIMES.map(x => `<button type="button" class="chip" data-m="${x}" aria-pressed="${x === m}">${x ? x + ' דק׳' : 'בלי הגבלה'}</button>`).join('') + (m ? `<span class="mute">עד <bdi>${clock(m)}</bdi></span>` : ''); };
+  box.onclick = e => { const b = e.target.closest('[data-m]'); if (b) { m = +b.dataset.m; draw(); $(`[data-m="${m}"]`, box).focus(); } };
+  draw();
+  return () => { LS.set('drill.due', m ? String(m) : ''); return m ? clock(m) : ''; };
+}
+export const lastDue = () => TIMES.includes(+LS.get('drill.due')) ? +LS.get('drill.due') : 0;
+
 // ---------- נוסח ----------
 /** העמודות שאפשר לשלוח, והכותרת של כל אחת בתוך ההודעה. */
 export const PARTS = [['פירוט', ''], ['משימה', 'משימה'], ['תוצר נדרש', 'תוצר נדרש'], ['זירות מעורבות', 'זירות מעורבות'], ['מיקום במפה', 'מיקום']];
 const LABEL = new RegExp(`^(${PARTS.map(p => p[1]).filter(Boolean).join('|')}):`, 'gm');
+/** הפתיחה של כל הודעה בתרגיל. */
+export const OPENING = /^\s*תרגיל, תרגיל, תרגיל\.?\s*/;
 /** הנוסח שהחמ"ל הגדודי מקבל. לפי חוקי התרגיל, כל הודעה נפתחת ב"תרגיל" שלוש פעמים. */
 export const compose = (v, on) => ['תרגיל, תרגיל, תרגיל.', ...PARTS.filter(([c]) => on.includes(c) && v(c)).map(([c, l]) => (l ? l + ': ' : '') + v(c))].join('\n\n');
 /** טקסט חופשי לתצוגה: שורות, כותרות מודגשות וקישורים. */

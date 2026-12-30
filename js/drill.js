@@ -2,12 +2,12 @@
 // הגיליון הוא המקור היחיד: תוכן האירועים בלשוניות השלבים, ומה שקורה בפועל בלשונית "מהלך הבוחן".
 import { table, get, loaded, call, refresh, key, status, session, onChange, LS } from './api.js';
 import { $, $$, esc, icon, act, change, toast, save, open, close, twice, options, empty, loading } from './ui.js';
-import { S, live, kind, mark, clock, ago, due, isTime, tick, compose, PARTS, rich, rounds, addRound, fileCell, fileList, beep, badge, fresh } from './drop.js';
+import { S, live, kind, mark, clock, ago, due, isTime, tick, compose, PARTS, rich, rounds, addRound, fileCell, fileList, beep, badge, fresh, pickDue, lastDue } from './drop.js';
 import { duty, ROOM } from './duty.js';
 import { render, go } from './app.js';
 
-const SHEET = 'application/vnd.google-apps.spreadsheet', BOOK = /ניהול התרחיש/, STAGE = /^\d+\s/, RUN = 'מהלך הבוחן', FREE = 'חופשיות';
-const C = { id: 'מספר אירוע', name: 'שם אירוע', status: 'סטטוס', at: 'שעת הורדה', sent: 'שעת הגשה', took: "זמן מענה (דק')", rounds: 'סבבי תיקון', branch: 'המשך שנבחר', notes: 'דגשים שנמסרו', by: 'בודק', text: 'נוסח לחמ"ל', due: 'להגשה עד', seen: 'אישור קבלה', reply: 'תוצר שהוגש', files: 'קבצים שהוגשו' };
+const SHEET = 'application/vnd.google-apps.spreadsheet', BOOK = /ניהול התרחיש/, STAGE = /^\d+\s/, RUN = 'מהלך הבוחן', SPLIT = 'משימות לזירות', FREE = 'חופשיות';
+const C = { id: 'מספר אירוע', name: 'שם אירוע', status: 'סטטוס', at: 'שעת הורדה', sent: 'שעת הגשה', took: "זמן מענה (דק')", rounds: 'סבבי תיקון', branch: 'המשך שנבחר', notes: 'דגשים שנמסרו', by: 'בודק', text: 'נוסח לחמ"ל', due: 'להגשה עד', seen: 'אישור קבלה', reply: 'תוצר שהוגש', files: 'קבצים שהוגשו', plan: 'האירוע כפי שתוכנן', drop: 'מזהה הורדה' };
 /** עמודות שהשרת מוסיף ל"מהלך הבוחן". בלעדיהן אפשר לנהל מצבים, אבל לא לשלוח נוסח או מועד הגשה. */
 const EXTRA = [C.text, C.due, C.seen, C.reply];
 const PASS = 'עמדו', FAIL = 'לא עמדו', DONE = 'מאושר';
@@ -20,7 +20,7 @@ const keep = () => { try { sessionStorage.setItem('drill', JSON.stringify(V)); }
 
 // ---------- הקובץ ----------
 const saved = () => { try { return JSON.parse(LS.get('drill') || '{}'); } catch { return {}; } };
-let book = { id: '', stages: [], ...saved(), known: false, busy: false, error: '' };
+let book = { id: '', stages: [], parts: false, ...saved(), known: false, busy: false, error: '' };
 const here = () => /^#\/events(\/|$)/.test(location.hash) && !session.room;
 
 /** מוצא את הקובץ לפי שמו בתיקייה ואת לשוניות השלבים שבו, וזוכר אותם לכניסה הבאה. */
@@ -33,15 +33,16 @@ async function connect() {
   }
   book.busy = true;
   try {
-    book.stages = (await call('tabs', { file: book.id })).map(t => t.name).filter(n => STAGE.test(n)).slice(0, 10);
-    Object.assign(book, { known: true, error: book.stages.length ? '' : 'אין בקובץ לשוניות של שלבים. השם שלהן צריך להתחיל במספר.' });
-    LS.set('drill', JSON.stringify({ id: book.id, stages: book.stages }));
+    const tabs = (await call('tabs', { file: book.id })).map(t => t.name);
+    book.stages = tabs.filter(n => STAGE.test(n)).slice(0, 10);
+    Object.assign(book, { known: true, parts: tabs.includes(SPLIT), error: book.stages.length ? '' : 'אין בקובץ לשוניות של שלבים. השם שלהן צריך להתחיל במספר.' });
+    LS.set('drill', JSON.stringify({ id: book.id, stages: book.stages, parts: book.parts }));
   } catch (e) { book.error = e.message; }
   book.busy = false;
   render();
   if (book.known) refresh();
 }
-const forgetBook = () => { LS.set('drill', ''); book = { id: '', stages: [], known: false, busy: false, error: '' }; render(true); refresh(true); };
+const forgetBook = () => { LS.set('drill', ''); book = { id: '', stages: [], parts: false, known: false, busy: false, error: '' }; render(true); refresh(true); };
 
 // ---------- הנתונים ----------
 const clean = s => String(s ?? '').trim().replace(/^'/, '');
@@ -51,11 +52,20 @@ const ready = () => { const t = run(); return !!t && EXTRA.every(n => t.idx(n) >
 
 /** עמודת הקבצים נוספה אחרי שאר העמודות. בלעדיה הכול עובד, רק בלי קבצים. */
 const canFiles = () => run()?.idx(C.files) >= 0;
+/** החלוקה לזירות, והאור הירוק עם האירוע כפי שתוכנן. שניהם נוספו אחרי הקבצים. */
+const canSplit = () => book.parts && [C.plan, C.drop].every(n => run()?.idx(n) >= 0);
 const sentBody = r => text(r.reply) + fileList(fileCell(r.files));
 
 function runOf(t, row) {
   const v = n => row ? t.val(row, n) : '';
   return { ...Object.fromEntries(Object.entries(C).map(([k, n]) => [k, v(n)])), row, status: v(C.status) || S.plan, rounds: parseInt(v(C.rounds), 10) || 0 };
+}
+/** מה שהחמ"ל הגדודי הוריד לזירות מתוך ההורדה הנוכחית של האירוע. המנהלת רק צופה. */
+function partsOf(e) {
+  const t = book.parts && dropped(e) ? table(book.id, SPLIT) : null;
+  if (!t) return [];
+  const v = (r, n) => clean(t.val(r, n));
+  return t.rows.filter(r => v(r, C.id) === e.id && v(r, C.drop) === clean(e.run.drop)).map(r => ({ room: v(r, 'חמ"ל'), zone: v(r, 'זירה'), name: v(r, 'כותרת'), text: t.val(r, 'נוסח'), status: v(r, C.status), at: v(r, C.at), due: v(r, C.due), seen: v(r, C.seen), sent: v(r, C.sent), rounds: v(r, C.rounds), notes: t.val(r, C.notes), reply: t.val(r, C.reply), files: t.val(r, C.files) }));
 }
 let memo = { sig: [], out: [] };
 /** כל האירועים לפי שלב וסדר, וכל אחד עם מה שקרה לו בפועל. */
@@ -170,7 +180,17 @@ function track(e) {
   ${live(r.status) && r.due ? `<p>להגשה עד <bdi>${esc(r.due)}</bdi>${r.status === S.wait || !isTime(r.due) ? '' : ', ' + due(r.due)}</p>` : ''}${facts.length ? `<p class="mute">${esc(facts.join(', '))}</p>` : ''}
   ${r.reply || r.files ? `<div class="sent"><b>מה הוגש</b>${sentBody(r)}</div>` : ''}
   ${rounds(r.notes).map(x => `<div class="fixbox"><b>דגשים שנמסרו${x.head ? `, ${esc(x.head)}` : ''}</b>${text(x.text)}</div>`).join('')}
+  ${r.plan ? `<details><summary>מה ירד עם האור הירוק</summary>${text(r.plan)}</details>` : ''}
   ${r.text ? `<details><summary>הנוסח שנשלח לחמ"ל</summary>${text(r.text)}</details>` : ''}</section>`;
+}
+
+/** מה ירד לכל זירה ומה חזר ממנה, לצפייה. */
+function partsView(e) {
+  const a = partsOf(e);
+  if (!a.length) return '';
+  return `<ul class="sp">${a.map(p => `<li><details><summary><b>${esc(p.zone || p.room)}</b>${p.zone ? `<small>${esc(p.room)}</small>` : ''}${mark(p.status)}</summary>
+  <p class="mute">${[p.at && `ירד ב-<bdi>${esc(p.at)}</bdi>`, p.seen ? `התקבל ב-<bdi>${esc(p.seen)}</bdi>` : 'עוד לא אושרה קבלה', p.sent && `הוגש ב-<bdi>${esc(p.sent)}</bdi>`, p.rounds && `סבבי תיקון: ${esc(p.rounds)}`].filter(Boolean).join(', ')}</p>
+  ${p.reply || p.files ? `<div class="sent"><b>מה הזירה הגישה</b>${sentBody(p)}</div>` : ''}<p><b>מה ירד אליה: ${esc(p.name)}</b></p>${text(p.text)}</details></li>`).join('')}</ul>`;
 }
 
 function buttons(e) {
@@ -193,6 +213,7 @@ function detail(es) {
   ${buttons(e)}${track(e)}
   ${r.status === S.ok && nx.length ? part('ההמשך', `${text(branchText(e))}<ul class="nx">${nx.map(row).join('')}</ul>`, 'hot') : ''}
   ${part('השפעה מאירועים קודמים', eff.map(p => `<p class="rich"><a href="${link(p)}">${esc(p.id)}</a> (${esc(p.run.branch)}): ${rich(branchText(p))}</p>`).join(''), 'hot')}
+  ${part('החלוקה לזירות', partsView(e))}
   ${part('פירוט', text(e.v('פירוט')))}${part('משימה', text(e.v('משימה')))}${part('תוצר נדרש', text(e.v('תוצר נדרש')))}
   ${e.free ? '' : `<div class="staff"><p class="only">מכאן והלאה למנהלת בלבד. לא נשלח לחמ"ל.</p>
   ${part('המענה המצופה', text(e.v('מענה כולל')) + (answers(e).length ? `<dl>${answers(e).map(([n, t]) => `<dt>${esc(n)}</dt><dd>${rich(t)}</dd>`).join('')}</dl>` : ''))}
@@ -220,10 +241,10 @@ function logView(es) {
   <div class="et" data-keep="et"><table><thead><tr>${['אירוע', 'סטטוס', 'ירד', 'התקבל', 'הוגש', 'מענה (דק׳)', 'תיקונים', 'תוצאה', 'בודק'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${d.map(e => { const r = e.run; return `<tr><td><a href="${link(e)}">${no(e)}${esc(e.name)}</a></td><td>${mark(r.status)}</td>${[r.at, r.seen, r.sent, r.took, r.rounds || '', r.branch, r.by].map(x => `<td>${esc(x)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`;
 }
 
-const setupNote = () => ready() && canFiles() ? '' : `<div class="setup"><div>${ready() ? `<b>עוד צעד אחד כדי לקבל קבצים מהחמ"ל</b><p>ללשונית "${RUN}" תתווסף העמודה "${C.files}", ובתיקיית בוחן 3 תיווצר תיקייה לתוצרים. שום דבר קיים לא משתנה.</p>` : `<b>עוד צעד אחד כדי לשלוח משימות לחמ"ל</b><p>ללשונית "${RUN}" ייתווספו בסוף העמודות ${[...EXTRA, C.files].map(esc).join(', ')}, ובתיקיית בוחן 3 תיווצר תיקייה לתוצרים. שום דבר קיים לא משתנה.</p>`}</div><button class="go" data-act="e-setup">הכנת הגיליון</button></div>`;
+const setupNote = () => ready() && canFiles() && canSplit() ? '' : `<div class="setup"><div>${ready() ? `<b>עוד צעד אחד כדי שהחמ"ל הגדודי יוכל להוריד משימות לזירות</b><p>בקובץ תיווצר הלשונית "${SPLIT}", וללשונית "${RUN}" ייתווספו עמודות לקבצים, לאירוע כפי שתוכנן ולמזהה ההורדה. בתיקיית בוחן 3 תיווצר תיקייה לתוצרים. שום דבר קיים לא משתנה.</p>` : `<b>עוד צעד אחד כדי לשלוח משימות לחמ"ל</b><p>ללשונית "${RUN}" ייתווספו בסוף העמודות ${[...EXTRA, C.files, C.plan, C.drop].map(esc).join(', ')}, תיווצר הלשונית "${SPLIT}", ובתיקיית בוחן 3 תיווצר תיקייה לתוצרים. שום דבר קיים לא משתנה.</p>`}</div><button class="go" data-act="e-setup">הכנת הגיליון</button></div>`;
 
 export const drillView = {
-  want: () => V.view === 'duty' ? { tables: [], war: ROOM, tasks: true } : book.id ? { tables: [RUN, ...book.stages].map(t => [book.id, t]), alert: true } : { tables: [], files: true },
+  want: () => V.view === 'duty' ? { tables: [], war: ROOM, tasks: true } : book.id ? { tables: [RUN, ...book.stages, ...(book.parts ? [SPLIT] : [])].map(t => [book.id, t]), alert: true } : { tables: [], files: true },
   enter([id]) { V.id = id || ''; if (id && V.view !== 'pool') V.view = 'pool'; keep(); connect(); },
   html() {
     const t = run(), es = pool(), h = head(es), err = book.error || status.errors[key(book.id, RUN)] || status.errors[book.stages.map(s => key(book.id, s)).find(k => status.errors[k])];
@@ -242,17 +263,9 @@ export const drillView = {
 let shown = '', placed = '';
 
 // ---------- חלון ההורדה ----------
-const TIMES = [0, 5, 10, 15, 20, 30, 45, 60];
-/** בחירת זמן להגשה. מחזיר פונקציה שנותנת את השעה, או ריק. */
-function pickDue(box, start) {
-  let m = start;
-  const draw = () => { box.innerHTML = TIMES.map(x => `<button type="button" class="chip" data-m="${x}" aria-pressed="${x === m}">${x ? x + ' דק׳' : 'בלי הגבלה'}</button>`).join('') + (m ? `<span class="mute">עד <bdi>${clock(m)}</bdi></span>` : ''); };
-  box.onclick = e => { const b = e.target.closest('[data-m]'); if (b) { m = +b.dataset.m; draw(); $(`[data-m="${m}"]`, box).focus(); } };
-  draw();
-  return () => { LS.set('drill.due', m ? String(m) : ''); return m ? clock(m) : ''; };
-}
-const lastDue = () => TIMES.includes(+LS.get('drill.due')) ? +LS.get('drill.due') : 0;
-const RESET = { sent: '', rounds: '', branch: '', notes: '', by: '', seen: '', reply: '', files: '' };
+const RESET = { sent: '', rounds: '', branch: '', notes: '', by: '', seen: '', reply: '', files: '', plan: '', drop: '' };
+/** מזהה חדש לכל הורדה, כדי שמשימות של זירות מניסיון קודם לא יחזרו. */
+const dropId = () => 'd' + Date.now().toString(36);
 
 function dropForm(e) {
   if (e.free) return freeForm(e);
@@ -287,7 +300,7 @@ function dropForm(e) {
     if (!body) return x.focus();
     if (!cur || live(cur.run.status)) { close(); return toast('האירוע כבר ירד בינתיים', { bad: true }); }
     close();
-    setRun(cur, { ...RESET, status: S.down, at: clock(), text: body, due: when() }, `${e.id} ירד לחמ"ל הגדודי`);
+    setRun(cur, { ...RESET, status: S.down, at: clock(), text: body, due: when(), drop: dropId() }, `${e.id} ירד לחמ"ל הגדודי`);
   };
 }
 
@@ -302,7 +315,7 @@ function freeForm(e) {
     ev.preventDefault();
     const name = $('#fr-n', d).value.trim(), body = $('#fr-t', d).value.trim().replace(/^תרגיל, תרגיל, תרגיל\.?\s*/, '');
     if (!name || !body) return toast('צריך כותרת וטקסט', { bad: true });
-    const set = { status: S.down, at: clock(), text: 'תרגיל, תרגיל, תרגיל.\n\n' + body, due: when() };
+    const set = { status: S.down, at: clock(), text: 'תרגיל, תרגיל, תרגיל.\n\n' + body, due: when(), drop: dropId() };
     close();
     if (e) return setRun(e, { ...RESET, ...set }, `${e.id} ירדה לחמ"ל הגדודי`);
     const n = Math.max(0, ...run().rows.map(r => +(clean(run().val(r, C.id)).match(/^ח-(\d+)$/)?.[1] || 0))) + 1;
@@ -312,22 +325,30 @@ function freeForm(e) {
 
 // ---------- חלון הבדיקה ----------
 const ticks = new Map();      // מה סומן בבדיקה שנסגרה באמצע
+/** מה שיורד עם האור הירוק: האירוע כפי שהמנהלת הגדירה אותו. אפשר לערוך לפני ההורדה. */
+const planned = (e, branch) => [branch === PASS && 'הצלחתם!', !e.free && `האירוע כפי שתוכנן: ${e.name}`, e.v('פירוט'), e.v('מענה כולל') && 'המענה המצופה: ' + e.v('מענה כולל')].filter(Boolean).join('\n\n');
 function checkForm(e, note = '') {
-  const r = e.run, crit = lines(e.v('קריטריונים לאור ירוק')), tk = `${e.id}|${r.sent}|${r.rounds}`, on = ticks.get(tk) || new Set();
+  // השאלה הראשונה זהה בכל האירועים, ואחריה הקריטריונים שהוגדרו לאירוע הזה
+  const r = e.run, crit = ['המענה הגיוני ביחס לאירוע שתכננו', ...lines(e.v('קריטריונים לאור ירוק'))], tk = `${e.id}|${r.sent}|${r.rounds}`, on = ticks.get(tk) || new Set();
   ticks.set(tk, on);
   let verdict = '', branch = '';
   const d = open('בדיקת התוצר', `<form id="ck"><p class="dn">${no(e)}<b>${esc(e.name)}</b></p>
   <div class="ckg"><div><h3>מה הוגש${r.sent && r.status === S.wait ? ` ב-<bdi>${esc(r.sent)}</bdi>` : ''}</h3>${r.reply || r.files ? `<div class="sent">${sentBody(r)}</div>` : `<p class="mute">${r.status === S.wait ? 'ההגשה נמסרה בעל פה.' : 'עוד לא הוגש תוצר באתר. אפשר לאשר גם הגשה בעל פה.'}</p>`}
-  ${e.v('תוצר נדרש') ? `<h3>מה התבקש</h3>${text(e.v('תוצר נדרש'))}` : ''}</div>
-  <div>${crit.length ? `<h3>קריטריונים</h3><ul class="cks">${crit.map((c, i) => `<li><label><input type="checkbox" data-t="${i}"${on.has(i) ? ' checked' : ''}><span>${esc(c)}</span></label></li>`).join('')}</ul>` : ''}
+  ${e.v('תוצר נדרש') ? `<h3>מה התבקש</h3>${text(e.v('תוצר נדרש'))}` : ''}${partsOf(e).length ? `<h3>החלוקה לזירות</h3>${partsView(e)}` : ''}</div>
+  <div><h3>קריטריונים</h3><ul class="cks">${crit.map((c, i) => `<li><label><input type="checkbox" data-t="${i}"${on.has(i) ? ' checked' : ''}><span>${esc(c)}</span></label></li>`).join('')}</ul>
   ${e.v('מענה כולל') || answers(e).length ? `<details><summary>המענה המצופה</summary>${text(e.v('מענה כולל'))}${answers(e).map(([n, t]) => `<p class="rich"><b>${esc(n)}:</b> ${rich(t)}</p>`).join('')}</details>` : ''}</div></div>
   <fieldset><legend>החלטה</legend><div class="seg full">${[['ok', 'אור ירוק'], ['fix', 'חזרה לתיקון']].map(([k, n]) => `<label><input type="radio" name="vd" value="${k}"><span>${n}</span></label>`).join('')}</div></fieldset>
-  <div id="ck-ok" hidden><fieldset><legend>איך ממשיכים</legend><div class="chips">${[PASS, FAIL].map(b => `<button type="button" class="chip" data-b="${b}" aria-pressed="false">${b}</button>`).join('')}</div></fieldset><p class="rich mute" id="ck-b"></p></div>
+  <div id="ck-ok" hidden><fieldset><legend>איך ממשיכים</legend><div class="chips">${[PASS, FAIL].map(b => `<button type="button" class="chip" data-b="${b}" aria-pressed="false">${b}</button>`).join('')}</div></fieldset><p class="rich mute" id="ck-b"></p>${canSplit() ? `<label for="ck-p">מה יורד לחמ"ל הגדודי עם האור הירוק</label><textarea id="ck-p" rows="6" maxlength="5000"></textarea><p class="mute">כאן מגלים את האירוע כפי שתוכנן. תא ריק: יורד רק האור הירוק.</p>` : ''}</div>
   <div id="ck-fix" hidden><label for="ck-n">מה נמסר לחמ"ל</label><textarea id="ck-n" rows="4" maxlength="2000">${esc(e.v('דגשים אם חוזר לתיקון'))}</textarea><p class="mute">החמ"ל הגדודי רואה את הטקסט הזה. כדאי לשאול, בלי לגלות את התשובה.</p><fieldset${ready() ? '' : ' hidden'}><legend>זמן לתיקון</legend><div class="chips" id="ck-d"></div></fieldset></div>
   <p class="err" id="ck-e" role="alert">${esc(note)}</p><div class="act"><button class="go">שמירת ההחלטה</button><button type="button" data-act="close">ביטול</button></div></form>`, true);
-  const when = pickDue($('#ck-d', d), 0), pick = b => { branch = b; $$('[data-b]', d).forEach(x => x.setAttribute('aria-pressed', x.dataset.b === b)); $('#ck-b', d).textContent = b ? branchText(e, b) : ''; $('#ck-e', d).textContent = ''; };
+  const plan = $('#ck-p', d);
+  let auto = '';
+  // נוסח שנערך ידנית לא משתנה כשמחליפים בין עמדו ללא עמדו
+  const refill = () => { if (plan && plan.value === auto) plan.value = auto = planned(e, branch).slice(0, 5000); };
+  refill();
+  const when = pickDue($('#ck-d', d), 0), pick = b => { branch = b; refill(); $$('[data-b]', d).forEach(x => x.setAttribute('aria-pressed', x.dataset.b === b)); $('#ck-b', d).textContent = b ? branchText(e, b) : ''; $('#ck-e', d).textContent = ''; };
   const choose = v => { verdict = v; $$('[name=vd]', d).forEach(x => { x.checked = x.value === v; }); $('#ck-ok', d).hidden = v !== 'ok'; $('#ck-fix', d).hidden = v !== 'fix'; $('#ck-e', d).textContent = ''; $('.go', d).textContent = v === 'ok' ? 'אור ירוק' : v === 'fix' ? 'החזרה לתיקון' : 'שמירת ההחלטה'; };
-  $$('[name=vd]', d).forEach(x => { x.onchange = () => { choose(x.value); if (x.value === 'ok' && !branch && crit.length) pick(on.size === crit.length ? PASS : on.size ? FAIL : ''); }; });
+  $$('[name=vd]', d).forEach(x => { x.onchange = () => { choose(x.value); if (x.value === 'ok' && !branch) pick(on.size === crit.length ? PASS : on.size ? FAIL : ''); }; });
   $$('[data-b]', d).forEach(x => { x.onclick = () => pick(x.dataset.b); });
   $$('[data-t]', d).forEach(x => { x.onchange = () => { const i = +x.dataset.t; if (x.checked) on.add(i); else on.delete(i); if (on.size === crit.length) { choose('ok'); pick(PASS); } }; });
   $('#ck', d).onsubmit = ev => {
@@ -339,10 +360,11 @@ function checkForm(e, note = '') {
     if (!cur || !live(cur.run.status)) { close(); return toast('מישהו כבר סגר את האירוע בינתיים', { bad: true }); }
     // הגיעה הגשה חדשה בזמן שהחלון היה פתוח
     if (cur.run.sent !== r.sent || cur.run.reply !== r.reply || cur.run.files !== r.files) { close(); return checkForm(cur, 'ההגשה התעדכנה בינתיים, וזאת הגרסה החדשה. צריך להחליט מחדש.'); }
+    const reveal = plan ? { plan: plan.value.trim() } : {};
     close();
     const n = cur.run.rounds + 1, by = session.who || cur.run.by, sent = cur.run.sent && cur.run.status === S.wait ? {} : { sent: clock() };
     if (verdict === 'fix') return setRun(cur, { status: S.fix, rounds: n, notes: addRound(cur.run.notes, n, body), due: when(), by }, `${e.id} חזר לתיקון, סבב ${n}`);
-    setRun(cur, { status: S.ok, branch, by, ...sent }, `אור ירוק ל-${e.id}`);
+    setRun(cur, { status: S.ok, branch, by, ...reveal, ...sent }, `אור ירוק ל-${e.id}`);
     go(link(e));
   };
 }
@@ -415,9 +437,9 @@ function runForm(e) {
 async function setup(b) {
   b.disabled = true; b.textContent = 'מכין';
   try {
-    // שרת מלפני הקבצים לא מחזיר את התיקייה
-    if (!(await call('war.setup')).folder) throw Object.assign(new Error(), { code: 'version' });
-    toast('הגיליון מוכן, והתיקייה לתוצרים נוצרה'); await refresh(true);
+    // שרת מלפני ההורדה לזירות לא מחזיר את שם הלשונית
+    if (!(await call('war.setup')).parts) throw Object.assign(new Error(), { code: 'version' });
+    toast('הגיליון מוכן, ואפשר להוריד משימות'); book.known = false; await connect(); await refresh(true);
   }
   catch (e) { b.disabled = false; b.textContent = 'הכנת הגיליון'; if (e.code !== 'version') return toast(e.message, { bad: true }); open('צריך לעדכן את השרת', '<p>הקבצים War ו-Drill בפרויקט של Google Apps Script לא מעודכנים. עד שיעודכנו, מה שעבד קודם ממשיך לעבוד, ומה שחדש לא.</p><ol class="crit"><li>בפרויקט של Apps Script מחליפים את התוכן של הקובץ War.</li><li>מחליפים את התוכן של הקובץ Drill. אם הוא לא קיים, מוסיפים קובץ חדש בשם הזה.</li><li>פורסים: ניהול פריסות, עריכה, גרסה חדשה. הכתובת לא משתנה.</li><li>חוזרים לכאן ולוחצים שוב על "הכנת הגיליון".</li></ol><div class="act" style="margin-top:18px"><button class="go" data-act="close">הבנתי</button></div>'); }
 }
