@@ -116,11 +116,36 @@ function drawLabels(D, map, cv, inside) {
   for (const [n, x, y, k] of places) if (z >= k) put(n, x, y, k < 8 ? '700 14px Heebo,Arial' : k < 10 ? '500 13px Heebo,Arial' : '400 12px Heebo,Arial', C.ink, k < 8 ? 3 : 2.2);
 }
 
-/** האם נקודה נמצאת בשטח, או צמודה אליו: ערי חוף נופלות לפעמים מעט מחוץ לקו. */
-function within(shape) {
-  const rings = shape.coordinates.map(p => p[0]), e = .03;
+/** האם נקודה נמצאת בשטח, או צמודה אליו: ערי חוף נופלות לפעמים מעט מחוץ לקו. e = 0 בודק את הקו עצמו. */
+function within(shape, e = .03) {
+  const rings = shape.coordinates.map(p => p[0]);
   const inn = (x, y) => rings.some(r => { let k = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) k = !k; return k; });
-  return (x, y) => [[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].some(([a, b]) => inn(x + a, y + b));
+  return e ? (x, y) => [[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].some(([a, b]) => inn(x + a, y + b)) : inn;
+}
+
+// ---------- מקום לפי שם ----------
+const bare = s => s.replace(/["'׳״’`]/g, '').replace(/[-–־,.;:()]/g, ' ').replace(/\s+/g, ' ').trim();
+/** מוצא יישוב או אזור לפי שם, גם בתוך משפט: "ליד מטולה", "בקריית שמונה". השם הארוך ביותר קובע. */
+function finder(D) {
+  const at = new Map(), mid = n => { const b = window.L.geoJSON(D.shape([n])).getBounds().getCenter(); return [b.lat, b.lng]; };
+  [...D.names.places].sort((a, b) => a[3] - b[3]).forEach(([n, lon, lat]) => { const k = bare(n); if (!at.has(k)) at.set(k, [lat, lon]); });
+  D.areas.forEach(n => { const k = bare(n); if (!at.has(k)) at.set(k, n); });
+  const get = k => { const v = at.get(k); if (typeof v !== 'string') return v; const c = mid(v); at.set(k, c); return c; };
+  return {
+    find(text, exact) {
+      const w = bare(text).split(' ').filter(Boolean);
+      for (let len = exact ? w.length : Math.min(4, w.length); len > 0; len--) {
+        for (let i = 0; i + len <= w.length; i++) {
+          const k = w.slice(i, i + len).join(' ');
+          const hit = (k.length > 2 && get(k)) || (!exact && /^[בלמהו]/.test(k) && k.length > 3 && get(k.slice(1)));
+          if (hit) return hit;
+        }
+        if (exact) break;
+      }
+      return null;
+    },
+    like(text, n) { const k = bare(text); return k ? D.names.places.filter(p => bare(p[0]).startsWith(k)).sort((a, b) => a[3] - b[3]).slice(0, n).map(p => p[0]) : []; }
+  };
 }
 
 // ---------- המפה ----------
@@ -163,7 +188,9 @@ export async function createMap(el) {
   let layers = [], mask = null, focus = null, inside = null;
   const box = shape => L.geoJSON(shape).getBounds();
   const paint = () => layers.forEach(l => l.layer.setStyle(style(l)));
-  const style = l => ({ color: l.color, weight: 2.5, opacity: .95, fillColor: l.color, fillOpacity: night.matches ? .38 : .5 });
+  const style = l => ({ color: l.line || l.color, weight: l.weight || 2.5, opacity: .95, fillColor: l.color, fillOpacity: (night.matches ? .38 : .5) * (l.fade || 1) });
+  const pins = new Map(), names2 = finder(D), shapes = new Map();
+  const shapeOf = areas => { const k = areas.join(); if (!shapes.has(k)) { const s = areas.length ? D.shape(areas) : null; shapes.set(k, s && { box: box(s), in: within(s, 0) }); } return shapes.get(k); };
 
   const fit = (b, animate) => map.fitBounds(b || focus || HOME, { padding: [18, 18], animate, maxZoom: 11 });
 
@@ -180,7 +207,7 @@ export async function createMap(el) {
 
   return {
     map, areas: D.areas,
-    /** parts: [{ id, areas, color }]. מצייר רק את מה שקיבל. */
+    /** parts: [{ id, areas, color }], ואפשר גם line, weight ו-fade. מצייר רק את מה שקיבל. */
     layers(parts) {
       layers.forEach(l => l.layer.remove());
       layers = parts.map(p => ({ ...p, shape: D.shape(p.areas) })).filter(p => p.shape);
@@ -200,6 +227,39 @@ export async function createMap(el) {
     fit(areas, animate) {
       const shape = areas?.length ? D.shape(areas) : null;
       fit(shape && box(shape), !!animate);
+    },
+    /** מקום על המפה לפי שם, והשלמה של שמות יישובים. */
+    find: names2.find, like: names2.like,
+    /** סימונים על המפה: [{ id, at: [lat, lon], html, z }]. סימון שלא השתנה לא מצויר שוב. */
+    marks(list) {
+      const keep = new Set(list.map(m => m.id));
+      pins.forEach((p, id) => { if (!keep.has(id)) { p.mark.remove(); pins.delete(id); } });
+      list.forEach(m => {
+        let p = pins.get(m.id);
+        if (!p) pins.set(m.id, p = { mark: L.marker(m.at, { interactive: false, keyboard: false }) });
+        if (p.html !== m.html) { p.mark.setIcon(L.divIcon({ className: 'pin', html: m.html, iconSize: null })); p.html = m.html; }
+        p.mark.setLatLng(m.at).setZIndexOffset(m.z || 0);
+        if (!map.hasLayer(p.mark)) p.mark.addTo(map);
+      });
+    },
+    /** הראשון ברשימת השטחים שהנקודה בתוכו: [{ id, areas }]. */
+    at: ({ lat, lng }, list) => list.find(p => shapeOf(p.areas)?.in(lng, lat))?.id,
+    /** מרכז החלק של השטח שרואים עכשיו על המסך, או null אם אף חלק ממנו לא נראה. busy: נקודות שעדיף לא לכסות. */
+    seen(areas, busy = []) {
+      const s = shapeOf(areas), v = map.getBounds(), n = 13;
+      if (!s || !s.box.intersects(v)) return null;
+      const w = Math.max(v.getWest(), s.box.getWest()), e = Math.min(v.getEast(), s.box.getEast()), a = Math.max(v.getSouth(), s.box.getSouth()), b = Math.min(v.getNorth(), s.box.getNorth()), pts = [];
+      for (let i = .5; i < n; i++) for (let j = .5; j < n; j++) { const x = w + (e - w) * i / n, y = a + (b - a) * j / n; if (s.in(x, y)) pts.push([y, x]); }
+      if (!pts.length) return null;
+      const c = [0, 1].map(k => pts.reduce((t, p) => t + p[k], 0) / pts.length), px = p => map.latLngToContainerPoint(p), cp = px(c), full = busy.map(px), size = map.getSize();
+      const far = p => { const a = px(p); return Math.hypot(a.x - cp.x, a.y - cp.y) + (full.some(f => Math.abs(f.x - a.x) < 76 && Math.abs(f.y - a.y) < 30) ? 150 : 0) + (a.x < 50 || a.x > size.x - 50 || a.y < 20 || a.y > size.y - 20 ? 90 : 0); };
+      return pts.reduce((x, p) => (far(p) < far(x) ? p : x));
+    },
+    /** התצוגה על השטח הזה יחד עם הנקודות. */
+    frame(areas, points, animate) {
+      const s = shapeOf(areas), b = L.latLngBounds(points);
+      if (s) b.extend(s.box);
+      if (b.isValid()) fit(b, !!animate); else fit(null, !!animate);
     },
     has: n => D.areas.includes(n),
     /** שטח בישראל, להבדיל משטח שמעבר לגבול. */

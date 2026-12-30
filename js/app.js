@@ -9,9 +9,10 @@ import { filesView } from './files.js';
 import { mapsView, roomView, roomName, forget } from './maps.js';
 import { drillView, quiet as quietStaff } from './drill.js';
 import { dutyView, ROOM as DUTY, quiet as quietDuty } from './duty.js';
+import { liveView, forgetLive } from './live.js';
 import { ROOMS } from './config.js';
 
-const ROUTES = { '': [home, 'מבט על', 'home'], events: [drillView, 'אירועים', 'drop'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], maps: [mapsView, 'מפות', 'map'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
+const ROUTES = { '': [home, 'מבט על', 'home'], live: [liveView, 'תמונת מצב', 'live'], events: [drillView, 'אירועים', 'drop'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], maps: [mapsView, 'מפות', 'map'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
 /** חמ"ל שנכנס עם הסיסמה שלו רואה רק את המפה שלו, והחמ"ל הגדודי גם את המשימות שלו. גם השרת לא נותן להם יותר מזה. */
 const ROOM_ROUTES = { '': [roomView, 'מפה', 'map'] }, DUTY_ROUTES = { '': [dutyView, 'משימות', 'board'], map: [roomView, 'מפה', 'map'] };
 const routes = () => !session.room ? ROUTES : session.room === DUTY ? DUTY_ROUTES : ROOM_ROUTES;
@@ -96,7 +97,7 @@ setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
 const known = id => ROOMS.some(r => r[0] === id) && id;
 function login(msg = '', tab) {
   tab = known(tab) || known(location.hash.match(/^#\/room\/(\w+)/)?.[1]) || known(LS.get('tab')) || 'hq';
-  inside = false; stop(); forget(); quietStaff(); quietDuty(); last = ''; session.password = ''; session.room = '';
+  inside = false; stop(); forget(); forgetLive(); quietStaff(); quietDuty(); last = ''; session.password = ''; session.room = '';
   document.body.classList.remove('room'); document.title = 'בוחן 3';
   status.state = 'idle';
   menu(false); top.hidden = true;
