@@ -32,6 +32,13 @@ dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px
 .sent{padding:10px 14px;border-radius:9px;background:var(--card);border:1px solid var(--line)}.fixbox{padding:10px 14px;border-radius:9px;background:color-mix(in srgb,var(--fix),transparent 90%)}.fixbox details p{margin-top:8px}.fixbox small{display:block}
 summary{cursor:pointer;font-weight:500;color:var(--link);padding:6px 0}.gd h2{margin-bottom:10px}.gd .mute{margin-top:16px;max-width:65ch}.nx{max-width:640px}
 
+/* קבצים שהוגשו */
+.fl{display:grid;gap:2px}.fl li{display:flex;align-items:center;gap:9px;min-height:36px;padding-block:3px;line-height:1.35;text-align:right}.fl .i{flex:none;color:var(--mute)}.fl bdi{min-width:0;overflow-wrap:anywhere}.fl small,.fl span{flex:none;font-size:14px;color:var(--mute)}.fl .up1{color:var(--s3)}.fl .up0{color:var(--fix);font-weight:500}.fl .spin{width:18px;height:18px;border-width:2px}.fl .ic{margin-inline-start:auto;width:40px;min-height:40px;color:var(--mute)}
+.sent>.rich+.fl{margin-top:8px;padding-top:6px;border-top:1px solid var(--line)}.sent>b+.fl{margin-top:4px}
+.att{margin-top:10px}.att .fl{margin-bottom:8px}.att .fl li{padding-inline-start:12px;border-radius:9px;background:var(--soft)}.att small.mute{display:block;margin-top:6px;font-size:14px}.pick{border-style:dashed;color:var(--link)}
+.att .pc{color:inherit}@media(hover:none){.att .pc{display:none}}
+.job.over{outline:3px dashed var(--go);outline-offset:3px}
+
 /* מה קרה */
 .nums{display:flex;flex-wrap:wrap;gap:12px 40px;margin-bottom:22px}.nums b{display:block;font:600 34px/1.1 var(--head);font-variant-numeric:tabular-nums}.nums span{color:var(--mute)}
 .et{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r)}.et th{position:static;padding:10px 13px;font-size:15px;white-space:nowrap}.et td{cursor:default;box-shadow:none!important;white-space:nowrap;font-variant-numeric:tabular-nums}.et td:first-child{white-space:normal;min-width:220px}.et a{display:flex;gap:9px;align-items:baseline;color:var(--ink)}

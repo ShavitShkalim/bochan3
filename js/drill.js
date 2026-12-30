@@ -2,12 +2,12 @@
 // הגיליון הוא המקור היחיד: תוכן האירועים בלשוניות השלבים, ומה שקורה בפועל בלשונית "מהלך הבוחן".
 import { table, get, loaded, call, refresh, key, status, session, onChange, LS } from './api.js';
 import { $, $$, esc, icon, act, change, toast, save, open, close, twice, options, empty, loading } from './ui.js';
-import { S, live, kind, mark, clock, ago, due, isTime, tick, compose, PARTS, rich, rounds, addRound, beep, badge, fresh } from './drop.js';
+import { S, live, kind, mark, clock, ago, due, isTime, tick, compose, PARTS, rich, rounds, addRound, fileCell, fileList, beep, badge, fresh } from './drop.js';
 import { duty, ROOM } from './duty.js';
 import { render, go } from './app.js';
 
 const SHEET = 'application/vnd.google-apps.spreadsheet', BOOK = /ניהול התרחיש/, STAGE = /^\d+\s/, RUN = 'מהלך הבוחן', FREE = 'חופשיות';
-const C = { id: 'מספר אירוע', name: 'שם אירוע', status: 'סטטוס', at: 'שעת הורדה', sent: 'שעת הגשה', took: "זמן מענה (דק')", rounds: 'סבבי תיקון', branch: 'המשך שנבחר', notes: 'דגשים שנמסרו', by: 'בודק', text: 'נוסח לחמ"ל', due: 'להגשה עד', seen: 'אישור קבלה', reply: 'תוצר שהוגש' };
+const C = { id: 'מספר אירוע', name: 'שם אירוע', status: 'סטטוס', at: 'שעת הורדה', sent: 'שעת הגשה', took: "זמן מענה (דק')", rounds: 'סבבי תיקון', branch: 'המשך שנבחר', notes: 'דגשים שנמסרו', by: 'בודק', text: 'נוסח לחמ"ל', due: 'להגשה עד', seen: 'אישור קבלה', reply: 'תוצר שהוגש', files: 'קבצים שהוגשו' };
 /** עמודות שהשרת מוסיף ל"מהלך הבוחן". בלעדיהן אפשר לנהל מצבים, אבל לא לשלוח נוסח או מועד הגשה. */
 const EXTRA = [C.text, C.due, C.seen, C.reply];
 const PASS = 'עמדו', FAIL = 'לא עמדו', DONE = 'מאושר';
@@ -46,6 +46,10 @@ const clean = s => String(s ?? '').trim().replace(/^'/, '');
 const split = s => String(s || '').split(/\s*[,\n]\s*/).map(clean).filter(Boolean);
 const run = () => book.id ? table(book.id, RUN) : null;
 const ready = () => { const t = run(); return !!t && EXTRA.every(n => t.idx(n) >= 0); };
+
+/** עמודת הקבצים נוספה אחרי שאר העמודות. בלעדיה הכול עובד, רק בלי קבצים. */
+const canFiles = () => run()?.idx(C.files) >= 0;
+const sentBody = r => text(r.reply) + fileList(fileCell(r.files));
 
 function runOf(t, row) {
   const v = n => row ? t.val(row, n) : '';
@@ -157,12 +161,12 @@ const answers = e => e.free ? [] : e.sheet.cols.map(c => c.name).filter(n => /^�
 
 function track(e) {
   const r = e.run;
-  if (!dropped(e) && !r.reply) return '';
+  if (!dropped(e) && !r.reply && !r.files) return '';
   const steps = [['ירד', r.at, true], ready() && ['התקבל', r.seen, !!r.seen], ['הוגש', r.sent, !!r.sent && r.status !== S.fix], r.status === S.off ? ['בוטל', '', true] : [r.status === S.fix ? 'חזר לתיקון' : 'אור ירוק', '', r.status === S.ok || r.status === S.fix]].filter(Boolean);
   const facts = [r.took && `זמן מענה: ${r.took} דק׳`, r.rounds && `סבבי תיקון: ${r.rounds}`, r.branch && `תוצאה: ${r.branch}`, r.by && `בודק: ${r.by}`].filter(Boolean);
   return `<section class="ep trk"><ol class="steps">${steps.map(([n, t, on]) => `<li class="${on ? 'on' : ''}"><b>${n}</b>${t ? `<bdi>${esc(t)}</bdi>` : ''}</li>`).join('')}</ol>
   ${live(r.status) && r.due ? `<p>להגשה עד <bdi>${esc(r.due)}</bdi>${r.status === S.wait || !isTime(r.due) ? '' : ', ' + due(r.due)}</p>` : ''}${facts.length ? `<p class="mute">${esc(facts.join(', '))}</p>` : ''}
-  ${r.reply ? `<div class="sent"><b>מה הוגש</b>${text(r.reply)}</div>` : ''}
+  ${r.reply || r.files ? `<div class="sent"><b>מה הוגש</b>${sentBody(r)}</div>` : ''}
   ${rounds(r.notes).map(x => `<div class="fixbox"><b>דגשים שנמסרו${x.head ? `, ${esc(x.head)}` : ''}</b>${text(x.text)}</div>`).join('')}
   ${r.text ? `<details><summary>הנוסח שנשלח לחמ"ל</summary>${text(r.text)}</details>` : ''}</section>`;
 }
@@ -214,7 +218,7 @@ function logView(es) {
   <div class="et" data-keep="et"><table><thead><tr>${['אירוע', 'סטטוס', 'ירד', 'התקבל', 'הוגש', 'מענה (דק׳)', 'תיקונים', 'תוצאה', 'בודק'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${d.map(e => { const r = e.run; return `<tr><td><a href="${link(e)}">${no(e)}${esc(e.name)}</a></td><td>${mark(r.status)}</td>${[r.at, r.seen, r.sent, r.took, r.rounds || '', r.branch, r.by].map(x => `<td>${esc(x)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`;
 }
 
-const setupNote = () => ready() ? '' : `<div class="setup"><div><b>עוד צעד אחד כדי לשלוח משימות לחמ"ל</b><p>ללשונית "${RUN}" ייתווספו בסוף ארבע עמודות: ${EXTRA.map(esc).join(', ')}. שום דבר קיים לא משתנה.</p></div><button class="go" data-act="e-setup">הכנת הגיליון</button></div>`;
+const setupNote = () => ready() && canFiles() ? '' : `<div class="setup"><div>${ready() ? `<b>עוד צעד אחד כדי לקבל קבצים מהחמ"ל</b><p>ללשונית "${RUN}" תתווסף העמודה "${C.files}", ובתיקיית בוחן 3 תיווצר תיקייה לתוצרים. שום דבר קיים לא משתנה.</p>` : `<b>עוד צעד אחד כדי לשלוח משימות לחמ"ל</b><p>ללשונית "${RUN}" ייתווספו בסוף העמודות ${[...EXTRA, C.files].map(esc).join(', ')}, ובתיקיית בוחן 3 תיווצר תיקייה לתוצרים. שום דבר קיים לא משתנה.</p>`}</div><button class="go" data-act="e-setup">הכנת הגיליון</button></div>`;
 
 export const drillView = {
   want: () => V.view === 'duty' ? { tables: [], war: ROOM, tasks: true } : book.id ? { tables: [RUN, ...book.stages].map(t => [book.id, t]), alert: true } : { tables: [], files: true },
@@ -246,7 +250,7 @@ function pickDue(box, start) {
   return () => { LS.set('drill.due', m ? String(m) : ''); return m ? clock(m) : ''; };
 }
 const lastDue = () => TIMES.includes(+LS.get('drill.due')) ? +LS.get('drill.due') : 0;
-const RESET = { sent: '', rounds: '', branch: '', notes: '', by: '', seen: '', reply: '' };
+const RESET = { sent: '', rounds: '', branch: '', notes: '', by: '', seen: '', reply: '', files: '' };
 
 function dropForm(e) {
   if (e.free) return freeForm(e);
@@ -310,7 +314,7 @@ function checkForm(e, note = '') {
   ticks.set(tk, on);
   let verdict = '', branch = '';
   const d = open('בדיקת התוצר', `<form id="ck"><p class="dn">${no(e)}<b>${esc(e.name)}</b></p>
-  <div class="ckg"><div><h3>מה הוגש${r.sent && r.status === S.wait ? ` ב-<bdi>${esc(r.sent)}</bdi>` : ''}</h3>${r.reply ? `<div class="sent">${text(r.reply)}</div>` : `<p class="mute">${r.status === S.wait ? 'ההגשה נמסרה בעל פה.' : 'עוד לא הוגש תוצר באתר. אפשר לאשר גם הגשה בעל פה.'}</p>`}
+  <div class="ckg"><div><h3>מה הוגש${r.sent && r.status === S.wait ? ` ב-<bdi>${esc(r.sent)}</bdi>` : ''}</h3>${r.reply || r.files ? `<div class="sent">${sentBody(r)}</div>` : `<p class="mute">${r.status === S.wait ? 'ההגשה נמסרה בעל פה.' : 'עוד לא הוגש תוצר באתר. אפשר לאשר גם הגשה בעל פה.'}</p>`}
   ${e.v('תוצר נדרש') ? `<h3>מה התבקש</h3>${text(e.v('תוצר נדרש'))}` : ''}</div>
   <div>${crit.length ? `<h3>קריטריונים</h3><ul class="cks">${crit.map((c, i) => `<li><label><input type="checkbox" data-t="${i}"${on.has(i) ? ' checked' : ''}><span>${esc(c)}</span></label></li>`).join('')}</ul>` : ''}
   ${e.v('מענה כולל') || answers(e).length ? `<details><summary>המענה המצופה</summary>${text(e.v('מענה כולל'))}${answers(e).map(([n, t]) => `<p class="rich"><b>${esc(n)}:</b> ${rich(t)}</p>`).join('')}</details>` : ''}</div></div>
@@ -331,7 +335,7 @@ function checkForm(e, note = '') {
     if (verdict === 'fix' && !body) return err('צריך לכתוב מה לתקן.');
     if (!cur || !live(cur.run.status)) { close(); return toast('מישהו כבר סגר את האירוע בינתיים', { bad: true }); }
     // הגיעה הגשה חדשה בזמן שהחלון היה פתוח
-    if (cur.run.sent !== r.sent || cur.run.reply !== r.reply) { close(); return checkForm(cur, 'ההגשה התעדכנה בינתיים, וזאת הגרסה החדשה. צריך להחליט מחדש.'); }
+    if (cur.run.sent !== r.sent || cur.run.reply !== r.reply || cur.run.files !== r.files) { close(); return checkForm(cur, 'ההגשה התעדכנה בינתיים, וזאת הגרסה החדשה. צריך להחליט מחדש.'); }
     close();
     const n = cur.run.rounds + 1, by = session.who || cur.run.by, sent = cur.run.sent && cur.run.status === S.wait ? {} : { sent: clock() };
     if (verdict === 'fix') return setRun(cur, { status: S.fix, rounds: n, notes: addRound(cur.run.notes, n, body), due: when(), by }, `${e.id} חזר לתיקון, סבב ${n}`);
@@ -407,8 +411,12 @@ function runForm(e) {
 
 async function setup(b) {
   b.disabled = true; b.textContent = 'מכין';
-  try { await call('war.setup'); toast('הגיליון מוכן. אפשר להוריד משימות'); await refresh(true); }
-  catch (e) { b.disabled = false; b.textContent = 'הכנת הגיליון'; if (e.code !== 'version') return toast(e.message, { bad: true }); open('צריך לעדכן את השרת', '<p>החיבור לחמ"ל הגדודי נמצא בקובץ חדש של Google Apps Script. עד שיותקן אפשר לנהל כאן את האירועים והסטטוסים, אבל החמ"ל לא יראה אותם.</p><ol class="crit"><li>בפרויקט של Apps Script מחליפים את התוכן של הקובץ War.</li><li>מוסיפים קובץ חדש בשם Drill ומדביקים בו את התוכן שלו.</li><li>פורסים: ניהול פריסות, עריכה, גרסה חדשה. הכתובת לא משתנה.</li><li>חוזרים לכאן ולוחצים שוב על "הכנת הגיליון".</li></ol><div class="act" style="margin-top:18px"><button class="go" data-act="close">הבנתי</button></div>'); }
+  try {
+    // שרת מלפני הקבצים לא מחזיר את התיקייה
+    if (!(await call('war.setup')).folder) throw Object.assign(new Error(), { code: 'version' });
+    toast('הגיליון מוכן, והתיקייה לתוצרים נוצרה'); await refresh(true);
+  }
+  catch (e) { b.disabled = false; b.textContent = 'הכנת הגיליון'; if (e.code !== 'version') return toast(e.message, { bad: true }); open('צריך לעדכן את השרת', '<p>הקבצים War ו-Drill בפרויקט של Google Apps Script לא מעודכנים. עד שיעודכנו, מה שעבד קודם ממשיך לעבוד, ומה שחדש לא.</p><ol class="crit"><li>בפרויקט של Apps Script מחליפים את התוכן של הקובץ War.</li><li>מחליפים את התוכן של הקובץ Drill. אם הוא לא קיים, מוסיפים קובץ חדש בשם הזה.</li><li>פורסים: ניהול פריסות, עריכה, גרסה חדשה. הכתובת לא משתנה.</li><li>חוזרים לכאן ולוחצים שוב על "הכנת הגיליון".</li></ol><div class="act" style="margin-top:18px"><button class="go" data-act="close">הבנתי</button></div>'); }
 }
 
 // ---------- פעולות ----------
@@ -438,7 +446,7 @@ onChange(() => {
   if (!here()) return;
   connect();
   if (V.view === 'duty' || !run()) return;
-  const wait = pool().filter(e => e.run.status === S.wait), hit = news(wait.filter(e => e.run.reply).map(e => [e.id, e.run.sent, e.run.rounds].join('|')));
+  const wait = pool().filter(e => e.run.status === S.wait), hit = news(wait.filter(e => e.run.reply || e.run.files).map(e => [e.id, e.run.sent, e.run.rounds].join('|')));
   badge(wait.length);
   if (!hit.length) return;
   const e = byId(hit.at(-1).split('|')[0]);

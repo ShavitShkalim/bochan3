@@ -1,5 +1,5 @@
 // משותף למנהלת ולחמ"ל הגדודי: מצבי המשימה, שעונים, נוסח ההודעה והתראות.
-import { $$, esc, link, now, hm, span } from './ui.js';
+import { $$, esc, icon, link, now, hm, span } from './ui.js';
 
 /** הסטטוסים כמו ברשימה שבגיליון, לפי סדר החיים של משימה. */
 export const S = { plan: 'מתוכנן', down: 'ירד', wait: 'ממתין לבדיקה', fix: 'חזר לתיקון', ok: 'אור ירוק', off: 'בוטל', skip: 'לא מתוכנן לרדת' };
@@ -41,6 +41,12 @@ export const rich = s => String(s ?? '').split(/(https:\/\/[^\s<>"']+)/).map((x,
 /** הדגשים נשמרים בתא אחד, סבב אחרי סבב. כאן הם חוזרים כרשימה, החדש ראשון. */
 export const rounds = s => String(s || '').split(/\n(?=סבב \d+ )/).filter(x => x.trim()).map(x => { const m = x.match(/^(סבב \d+ \(\d{1,2}:\d{2}\)):\s*([\s\S]*)$/); return m ? { head: m[1], text: m[2] } : { head: '', text: x }; }).reverse();
 export const addRound = (was, n, text) => (was ? was + '\n' : '') + `סבב ${n} (${clock()}): ${text}`;
+
+// ---------- קבצים ----------
+/** התא שבגיליון: בכל שורה שם וקישור. */
+export const fileCell = s => String(s || '').trim().replace(/^'/, '').split('\n').map(x => x.match(/^(.*): (https:\/\/\S+)$/)).filter(Boolean).map(m => ({ name: m[1], url: m[2] }));
+/** הקבצים שהוגשו. למנהלת עם קישור לדרייב, ולחמ"ל הגדודי רק השמות. */
+export const fileList = a => a?.length ? `<ul class="fl">${a.map(f => `<li>${icon('doc')}${f.url ? `<a href="${link(f.url)}" target="_blank" rel="noopener"><bdi>${esc(f.name)}</bdi></a>` : `<bdi>${esc(f.name)}</bdi>`}</li>`).join('')}</ul>` : '';
 
 // ---------- התראות ----------
 let audio;
