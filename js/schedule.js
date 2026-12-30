@@ -5,9 +5,11 @@ import { session } from './api.js';
 import { render } from './app.js';
 
 export const LANES = ['גדודי', 'פלוגה א', 'פלוגה ב', 'פלוגה ג', 'פלוגה ד', 'פלוגה ה'];
-// מופע ששמו מתחיל ב"זירת X" או "זירת X (פלוגה א׳)" מקבל שורה משלו. שמות הזירות נקראים מהיומן ולא רשומים כאן.
-const ZONE = /^\s*(זירת\s+[^\s:()\-–]+(?:\s*\(פלוגה\s+[א-ה]['׳]?\))?)\s*[:\-–]?\s*/, COMPANY = /פלוגה\s+([א-ה])(?![א-ת])['׳]?\s*[:\-–]?\s*/;
+// מופע ששמו מתחיל ב"פיקוד X" או "פיקוד X (פלוגה א׳)" מקבל שורה משלו, וגם השם הקודם, "זירת X". השמות נקראים מהיומן ולא רשומים כאן.
+const ZONE = /^\s*((?:פיקוד|זירת)\s+[^\s:()\-–]+(?:\s*\(פלוגה\s+[א-ה]['׳]?\))?)\s*[:\-–]?\s*/, COMPANY = /פלוגה\s+([א-ה])(?![א-ת])['׳]?\s*[:\-–]?\s*/;
 let lanes = LANES;
+/** השם לתצוגה. עד שהיומן יעודכן, "זירת X" מוצג כפיקוד. */
+const shownLane = s => s.replace(/^זירת\s+/, 'פיקוד ');
 const MARKS = ['בביצוע', 'הושלם', 'נדחה', 'בוטל'], MTAB = 'ביצוע לו"ז';
 export const marksWant = ['data', MTAB];
 const V = { mode: innerWidth < 700 ? 'list' : 'axis', lane: '', zoom: 'fit' };
@@ -18,9 +20,9 @@ export const KIND_NAME = { war: 'אלון במלחמה', krav: 'קרב מגע', 
 export function events() {
   const m = table(...marksWant), marks = new Map(m ? m.rows.map(r => [m.val(r, 'מזהה מופע'), m.val(r, 'סטטוס')]) : []);
   const raw = get('events') || [];
-  lanes = [...LANES, ...new Set([...raw].sort((a, b) => ms(a.start) - ms(b.start)).map(e => e.title.match(ZONE)?.[1]).filter(Boolean))];
+  lanes = [...LANES, ...new Set([...raw].sort((a, b) => ms(a.start) - ms(b.start)).map(e => e.title.match(ZONE)?.[1]).filter(Boolean).map(shownLane))];
   return raw.map(e => {
-    const zone = e.title.match(ZONE), hit = zone || e.title.match(COMPANY), lane = hit ? lanes.indexOf(zone ? zone[1] : 'פלוגה ' + hit[1]) : 0;
+    const zone = e.title.match(ZONE), hit = zone || e.title.match(COMPANY), lane = hit ? lanes.indexOf(zone ? shownLane(zone[1]) : 'פלוגה ' + hit[1]) : 0;
     const name = (hit ? e.title.replace(hit[0], ' ').trim() : e.title) || e.title;
     const from = ms(e.start), to = Math.max(from, ms(e.end));
     return { ...e, name, lane, laneName: lanes[lane], pre: zone ? zone[0] : '', from, to, min: (to - from) / 6e4, kind: (KINDS.find(k => k[0].test(name)) || [0, 'misc'])[1], mark: marks.get(e.id) || '' };
@@ -30,7 +32,7 @@ export function events() {
 export const startOf = es => es.find(e => /הקפצה/.test(e.name)) || es[0];
 const range = e => `<bdi>${hm(e.start)}${e.min ? '-' + hm(e.end) : ''}</bdi>`;
 
-/** ציר זמן לפי זירה או פלוגה. fit: כל הבוחן ברוחב המסך. */
+/** ציר זמן לפי פיקוד או פלוגה. fit: כל הבוחן ברוחב המסך. */
 export function gantt(es, { fit, dark } = {}) {
   if (!es.length) return '';
   const H = 36e5, a = Math.floor(es[0].from / H) * H, b = Math.ceil(Math.max(...es.map(e => e.to)) / H) * H, len = b - a, hours = len / H;
@@ -43,7 +45,7 @@ export function gantt(es, { fit, dark } = {}) {
     if (!rows.length) return '';
     return `<div class="lane"><span class="ln">${name}</span><div class="lr" style="--n:${rows.length}">${es.filter(e => e.lane === l).map(e => `<button class="ev k-${e.kind}${e.mark ? ' m' + MARKS.indexOf(e.mark) : ''}${n >= e.from && n < e.to ? ' live' : ''}${fit && (e.to - e.from) / len < .046 ? ' sm' : ''}" data-act="event" data-id="${esc(e.id)}" style="inset-inline-start:${pct(e.from)}%;width:${Math.max((e.to - e.from) / len * 100, .35)}%;--y:${e.y}" title="${esc(e.name)}, ${hm(e.start)}-${hm(e.end)}"><span>${esc(e.name)}</span>${fit ? '' : `<small>${range(e)}</small>`}</button>`).join('')}</div></div>`;
   }).join('');
-  return `<div class="gscroll" data-keep="g${fit ? 'f' : 'z'}" tabindex="0" role="region" aria-label="ציר הזמן לפי זירה או פלוגה"><div class="gantt${fit ? ' fit' : ''}${dark ? ' dark' : ''}" style="--h:${hours}"><div class="ax">${ticks.join('')}</div>${rowsHtml}${n >= a && n <= b ? `<div class="nl"><i style="inset-inline-start:${pct(n)}%"><b>עכשיו</b></i></div>` : ''}</div></div>`;
+  return `<div class="gscroll" data-keep="g${fit ? 'f' : 'z'}" tabindex="0" role="region" aria-label="ציר הזמן לפי פיקוד או פלוגה"><div class="gantt${fit ? ' fit' : ''}${dark ? ' dark' : ''}" style="--h:${hours}"><div class="ax">${ticks.join('')}</div>${rowsHtml}${n >= a && n <= b ? `<div class="nl"><i style="inset-inline-start:${pct(n)}%"><b>עכשיו</b></i></div>` : ''}</div></div>`;
 }
 
 /** גולל את הציר אל השעה הנוכחית, ולפני הבוחן אל תחילתו. */
@@ -63,7 +65,7 @@ export const schedule = {
     return headHtml(`השעות נקראות מהיומן "בוחן 3 אלון 6", ושינוי כאן נכתב אליו`) + `
     <div class="tools"><div class="seg" role="group" aria-label="תצוגה">${[['axis', 'ציר זמן'], ['list', 'רשימה']].map(([k, t]) => `<button data-act="smode" data-k="${k}" aria-pressed="${V.mode === k}">${t}</button>`).join('')}</div>
     ${V.mode === 'axis' ? `<div class="seg" role="group" aria-label="קנה מידה">${[['fit', 'כל הבוחן'], ['hour', 'לפי שעות']].map(([k, t]) => `<button data-act="szoom" data-k="${k}" aria-pressed="${V.zoom === k}">${t}</button>`).join('')}</div>` : ''}
-    <select id="sl" data-ch="slane" aria-label="זירה או פלוגה" class="${V.lane ? 'on' : ''}">${options(lanes.filter((l, i) => i && all.some(e => e.lane === i)), V.lane, { empty: all.some(e => e.pre) ? 'כל הזירות' : 'כל הפלוגות' })}</select></div>
+    <select id="sl" data-ch="slane" aria-label="פיקוד או פלוגה" class="${V.lane ? 'on' : ''}">${options(lanes.filter((l, i) => i && all.some(e => e.lane === i)), V.lane, { empty: all.some(e => e.pre) ? 'כל הפיקודים' : 'כל הפלוגות' })}</select></div>
     ${V.mode === 'axis' ? gantt(es, { fit: V.zoom === 'fit' }) + `<div class="legend">${[...new Set(es.map(e => e.kind))].map(k => `<span><i class="k-${k}"></i>${KIND_NAME[k]}</span>`).join('')}</div>` : ''}
     <div class="days">${V.mode === 'list' ? days.map(d => `<section class="day"><h2>יום ${dayName(d)} <span>${dm(d)}</span></h2><ol>${es.filter(e => e.start.startsWith(d)).map(e => `<li class="${n >= e.to ? 'past' : n >= e.from ? 'live' : ''}"><button data-act="event" data-id="${esc(e.id)}"><i class="bar k-${e.kind}"></i><span class="hr">${range(e)}</span><span class="nm">${esc(e.name)}${e.lane ? `<em>${esc(e.laneName)}</em>` : ''}</span><span class="ln2">${e.mark ? `<b class="mk m${MARKS.indexOf(e.mark)}">${e.mark}</b>` : e.min ? span(e.min) : ''}</span></button></li>`).join('')}</ol></section>`).join('') : ''}</div>`;
   },

@@ -24,7 +24,7 @@ export function brief(text) {
     const l = line.trim(), h = l.match(HEAD), m = l.match(/^(משימה|תוצר נדרש):\s*(.*)$/);
     if (h) { out.items.push(it = { id: h[1], name: h[2] || '', lines: [] }); continue; }
     if (m) { it = null; to = m[1] === 'משימה' ? 'task' : 'want'; out[to] += (out[to] && '\n') + m[2]; continue; }
-    if (!it && /^(זירות מעורבות|מיקום):/.test(l)) to = 'rest';
+    if (!it && /^(זירות מעורבות|פיקודים מעורבים|מיקום):/.test(l)) to = 'rest';
     if (it) it.lines.push(l); else out[to] += '\n' + l;
   }
   for (const k of ['task', 'want', 'rest']) out[k] = out[k].trim().replace(/\n{3,}/g, '\n\n');

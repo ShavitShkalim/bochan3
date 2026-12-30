@@ -1,6 +1,6 @@
 // ניהול האירועים: המאגר שבקובץ ניהול התרחיש, הורדת משימות לחמ"ל הגדודי, בדיקת התוצר וההמשך.
 // הגיליון הוא המקור היחיד: תוכן האירועים בלשוניות השלבים, ומה שקורה בפועל בלשונית "מהלך הבוחן".
-import { table, get, loaded, call, refresh, key, status, session, onChange, LS } from './api.js';
+import { table, get, loaded, canon, call, refresh, key, status, session, onChange, LS } from './api.js';
 import { $, $$, esc, icon, act, change, toast, save, open, close, twice, options, empty, loading } from './ui.js';
 import { S, live, kind, mark, clock, ago, due, isTime, tick, compose, PARTS, rich, rounds, addRound, fileCell, fileList, beep, badge, fresh, pickDue, lastDue } from './drop.js';
 import { brief, briefing, intelList, intelText, meta, title } from './intel.js';
@@ -53,7 +53,7 @@ const ready = () => { const t = run(); return !!t && EXTRA.every(n => t.idx(n) >
 
 /** עמודת הקבצים נוספה אחרי שאר העמודות. בלעדיה הכול עובד, רק בלי קבצים. */
 const canFiles = () => run()?.idx(C.files) >= 0;
-/** החלוקה לזירות, והאור הירוק עם האירוע כפי שתוכנן. שניהם נוספו אחרי הקבצים. */
+/** החלוקה לפיקודים, והאור הירוק עם האירוע כפי שתוכנן. שניהם נוספו אחרי הקבצים. */
 const canSplit = () => book.parts && [C.plan, C.drop].every(n => run()?.idx(n) >= 0);
 const sentBody = r => text(r.reply) + fileList(fileCell(r.files));
 
@@ -149,7 +149,7 @@ const filtered = () => V.q || V.arena || V.st || V.content;
 const match = e => (!V.q || [e.id, e.name, e.free ? e.run.text : e.row.v.join(' ')].join(' ').includes(V.q)) && (!V.arena || e.arenas.includes(V.arena)) && (!V.st || e.run.status === V.st) && (!V.content || e.content === V.content);
 
 function row(e) {
-  const s = e.run.status, sub = [e.type && e.type !== 'אירוע' && e.type, e.arenas.length > 4 ? 'כל הזירות' : e.arenas.join(', ')].filter(Boolean).join(' · ');
+  const s = e.run.status, sub = [e.type && e.type !== 'אירוע' && e.type, e.arenas.length > 4 ? 'כל הפיקודים' : e.arenas.join(', ')].filter(Boolean).join(' · ');
   return `<li class="er${e.id === V.id ? ' on' : ''}${s === S.skip || s === S.off || s === S.ok ? ' dim' : ''}"><a href="${link(e)}"${e.id === V.id ? ' aria-current="true"' : ''}>${no(e)}<span class="en">${esc(e.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></a>${s === S.plan ? btn(e, 'e-drop', 'הורדה', 'dbtn') : mark(s)}</li>`;
 }
 
@@ -159,7 +159,7 @@ function listPane(es) {
   const uniq = a => [...new Set(a.filter(Boolean))], arenas = uniq(es.flatMap(e => e.arenas)), stat = Object.values(S).filter(s => es.some(e => e.run.status === s)), cont = uniq(es.map(e => e.content));
   return `<div class="el"><div class="stg" role="group" aria-label="שלב">${stages.map(s => { const m = es.filter(e => e.stage === s), d = m.filter(dropped).length; return `<button data-act="e-stage" data-k="${esc(s)}" aria-pressed="${!filtered() && s === cur}" title="כמה ירדו מתוך האירועים בשלב">${esc(s)}<small>${s === FREE ? m.length : `${d} מתוך ${m.length}`}</small></button>`; }).join('')}</div>
   <div class="tools"><label class="find">${icon('search')}<input id="eq" type="search" data-in="eq" value="${esc(V.q)}" placeholder="חיפוש אירוע" aria-label="חיפוש אירוע"></label>
-  <select id="ef-a" data-ch="ef" data-k="arena" class="${V.arena ? 'on' : ''}" aria-label="סינון לפי זירה">${options(arenas, V.arena, { empty: 'כל זירה' })}</select>
+  <select id="ef-a" data-ch="ef" data-k="arena" class="${V.arena ? 'on' : ''}" aria-label="סינון לפי פיקוד">${options(arenas, V.arena, { empty: 'כל פיקוד' })}</select>
   <select id="ef-s" data-ch="ef" data-k="st" class="${V.st ? 'on' : ''}" aria-label="סינון לפי סטטוס">${options(stat, V.st, { empty: 'כל סטטוס' })}</select>
   <select id="ef-c" data-ch="ef" data-k="content" class="${V.content ? 'on' : ''}" aria-label="סינון לפי סטטוס תוכן">${options(cont, V.content, { empty: 'כל תוכן' })}</select>
   ${filtered() ? '<button class="txt" data-act="e-clear">ניקוי הסינון</button>' : ''}</div>
@@ -209,12 +209,12 @@ function detail(es) {
   if (!e) return V.id ? empty('האירוע לא נמצא', `אין במאגר אירוע ${V.id}.`) : guide(es);
   const eff = effects(e), nx = nexts(e), r = e.run, crit = lines(e.v('קריטריונים לאור ירוק')), opt = e.free ? [] : e.sheet.cols[e.sheet.idx('סטטוס תוכן')]?.options || [];
   const branch = (b, name) => { const t = branchText(e, b); return t ? `<div class="br${r.branch === b ? ' on' : r.branch ? ' off' : ''}"><b>${name}</b>${text(t)}</div>` : ''; };
-  const meta = [e.stage, e.type, e.v('זירה מובילה') && 'מוביל: ' + e.v('זירה מובילה'), e.v('אחראי') && 'אחראי: ' + e.v('אחראי')].filter(Boolean).join(' · ');
+  const meta = [e.stage, e.type, e.v('זירה מובילה') && 'מוביל: פיקוד ' + e.v('זירה מובילה'), e.v('אחראי') && 'אחראי: ' + e.v('אחראי')].filter(Boolean).join(' · ');
   return `<a class="back" href="#/events">כל האירועים</a><header class="eh"><div>${no(e)}${mark(r.status)}${opt.length ? `<select id="ec" class="cst${e.content === DONE ? ' yes' : ''}" data-ch="e-content" data-id="${esc(e.id)}" aria-label="סטטוס התוכן">${options(opt, e.content, { empty: 'בלי סטטוס תוכן' })}</select>` : ''}</div><h2>${esc(e.name)}</h2><p class="mute">${esc(meta)}</p></header>
   ${buttons(e)}${track(e)}
   ${r.status === S.ok && nx.length ? part('ההמשך', `${text(branchText(e))}<ul class="nx">${nx.map(row).join('')}</ul>`, 'hot') : ''}
   ${part('השפעה מאירועים קודמים', eff.map(p => `<p class="rich"><a href="${link(p)}">${esc(p.id)}</a> (${esc(p.run.branch)}): ${rich(branchText(p))}</p>`).join(''), 'hot')}
-  ${part('החלוקה לזירות', partsView(e))}
+  ${part('החלוקה לפיקודים', partsView(e))}
   ${intelView(e)}
   ${part('פירוט', text(e.v('פירוט')))}${part('משימה', text(e.v('משימה')))}${part('תוצר נדרש', text(e.v('תוצר נדרש')))}
   ${e.free ? '' : `<div class="staff"><p class="only">מכאן והלאה למנהלת בלבד. לא נשלח לחמ"ל.</p>
@@ -224,7 +224,7 @@ function detail(es) {
   ${part('דגשים אם חוזר לתיקון', text(e.v('דגשים אם חוזר לתיקון')))}
   ${part('איך זה ממשיך', branch(PASS, 'אם עמדו') + branch(FAIL, 'אם לא עמדו'))}
   ${r.status !== S.ok && nx.length ? part('אירועים קשורים', `<ul class="nx">${nx.map(row).join('')}</ul>`) : ''}
-  ${part('פרטים נוספים', (x => x.length ? `<dl>${x.map(([n, t]) => `<dt>${esc(n)}</dt><dd>${rich(t)}</dd>`).join('')}</dl>` : '')(['זירות מעורבות', 'אמצעים נדרשים', 'מיקום במפה', 'שכבות במפה', 'הערות'].map(n => [n, e.v(n)]).filter(x => x[1])))}</div>`}`;
+  ${part('פרטים נוספים', (x => x.length ? `<dl>${x.map(([n, t]) => `<dt>${esc(n)}</dt><dd>${rich(t)}</dd>`).join('')}</dl>` : '')(['זירות מעורבות', 'אמצעים נדרשים', 'מיקום במפה', 'שכבות במפה', 'הערות'].map(n => [n === 'זירות מעורבות' ? 'פיקודים מעורבים' : n, e.v(n)]).filter(x => x[1])))}</div>`}`;
 }
 
 /** כשלא נבחר אירוע: מה הבא בתור בשלב הנוכחי. */
@@ -382,7 +382,7 @@ function checkForm(e, note = '') {
   let verdict = '', branch = '';
   const d = open('בדיקת התוצר', `<form id="ck"><p class="dn">${no(e)}<b>${esc(e.name)}</b></p>
   <div class="ckg"><div><h3>מה הוגש${r.sent && r.status === S.wait ? ` ב-<bdi>${esc(r.sent)}</bdi>` : ''}</h3>${r.reply || r.files ? `<div class="sent">${sentBody(r)}</div>` : `<p class="mute">${r.status === S.wait ? 'ההגשה נמסרה בעל פה.' : 'עוד לא הוגש תוצר באתר. אפשר לאשר גם הגשה בעל פה.'}</p>`}
-  ${e.v('תוצר נדרש') ? `<h3>מה התבקש</h3>${text(e.v('תוצר נדרש'))}` : ''}${partsOf(e).length ? `<h3>החלוקה לזירות</h3>${partsView(e)}` : ''}</div>
+  ${e.v('תוצר נדרש') ? `<h3>מה התבקש</h3>${text(e.v('תוצר נדרש'))}` : ''}${partsOf(e).length ? `<h3>החלוקה לפיקודים</h3>${partsView(e)}` : ''}</div>
   <div><h3>קריטריונים</h3><ul class="cks">${crit.map((c, i) => `<li><label><input type="checkbox" data-t="${i}"${on.has(i) ? ' checked' : ''}><span>${esc(c)}</span></label></li>`).join('')}</ul>
   ${e.v('מענה כולל') || answers(e).length ? `<details><summary>המענה המצופה</summary>${text(e.v('מענה כולל'))}${answers(e).map(([n, t]) => `<p class="rich"><b>${esc(n)}:</b> ${rich(t)}</p>`).join('')}</details>` : ''}</div></div>
   <fieldset><legend>החלטה</legend><div class="seg full">${[['ok', 'אור ירוק'], ['fix', 'חזרה לתיקון']].map(([k, n]) => `<label><input type="radio" name="vd" value="${k}"><span>${n}</span></label>`).join('')}</div></fieldset>
@@ -428,13 +428,13 @@ function editForm(e) {
   const calc = new Set(s0.rows.flatMap(r => r.f || [])), left = new Set(s0.cols.map((c, i) => i).filter(i => !calc.has(i) && ![C.id, 'שלב', 'מכלולים מעורבים'].includes(s0.cols[i].name))), picks = {};
   const field = i => {
     const c = s0.cols[i], v = e ? e.row.v[i] : c.name === 'סטטוס תוכן' ? 'טיוטה' : c.name === 'סוג' ? 'אירוע' : '', id = 'ev' + i, lab = `<label for="${id}">${esc(c.name)}</label>`;
-    if (MANY.includes(c.name)) { picks[i] = split(v); return `<fieldset><legend>${esc(c.name)}</legend><div class="chips">${[...new Set([...(c.options || []), ...picks[i]])].map(x => `<button type="button" class="chip" data-many="${i}" data-v="${esc(x)}" aria-pressed="${picks[i].includes(x)}">${esc(x)}</button>`).join('')}</div></fieldset>`; }
+    if (MANY.includes(canon(c.name))) { picks[i] = split(v); return `<fieldset><legend>${esc(c.name)}</legend><div class="chips">${[...new Set([...(c.options || []), ...picks[i]])].map(x => `<button type="button" class="chip" data-many="${i}" data-v="${esc(x)}" aria-pressed="${picks[i].includes(x)}">${esc(x)}</button>`).join('')}</div></fieldset>`; }
     if (c.options) return `<div>${lab}<select id="${id}" data-c="${i}">${options(c.options, v, { empty: '' })}</select></div>`;
     if (c.name === 'סדר') return `<div>${lab}<input id="${id}" data-c="${i}" type="number" step="any" value="${esc(v)}"></div>`;
     if (SMALL.includes(c.name)) return `<div>${lab}<input id="${id}" data-c="${i}" maxlength="300" value="${esc(clean(v))}"${c.name === C.name ? ' required' : ''}></div>`;
     return `<div>${lab}<textarea id="${id}" data-c="${i}" rows="${v.length > 160 ? 4 : 2}" maxlength="5000">${esc(v)}</textarea></div>`;
   };
-  const html = GROUPS.map(([t, want]) => { const mine = want.flatMap(w => [...left].filter(i => typeof w === 'string' ? s0.cols[i].name === w : w.test(s0.cols[i].name))); mine.forEach(i => left.delete(i)); return mine.length ? `<section><h3>${t}</h3>${mine.map(field).join('')}</section>` : ''; }).join('');
+  const html = GROUPS.map(([t, want]) => { const mine = want.flatMap(w => [...left].filter(i => typeof w === 'string' ? canon(s0.cols[i].name) === w : w.test(s0.cols[i].name))); mine.forEach(i => left.delete(i)); return mine.length ? `<section><h3>${t}</h3>${mine.map(field).join('')}</section>` : ''; }).join('');
   const d = open(e ? `עריכת אירוע ${e.id}` : 'אירוע חדש במאגר', `<form id="ef2" class="efm">${e ? '' : `<div class="g2"><div><label for="ev-s">שלב</label><select id="ev-s">${options(book.stages, first)}</select></div><div><label for="ev-i">מספר אירוע</label><input id="ev-i" required maxlength="20" autocomplete="off"></div></div>`}${html}
   <p class="err" id="ev-e" role="alert"></p><div class="act stick"><button class="go">שמירה בגיליון</button><button type="button" data-act="close">ביטול</button></div></form>`, true);
   if (!e) {

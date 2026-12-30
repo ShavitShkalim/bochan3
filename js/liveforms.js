@@ -32,7 +32,7 @@ const find = (list, id) => list.find(x => x.id === id);
 const seg = (name, list, cur, label = x => esc(x)) => `<div class="seg full">${list.map(([v, n]) => `<label><input type="radio" name="${name}" value="${esc(v)}"${v === cur ? ' checked' : ''}><span>${label(n, v)}</span></label>`).join('')}</div>`;
 const pairs = l => l.map(x => [x, x]);
 const val = (d, name) => $(`[name="${name}"]:checked`, d)?.value ?? '';
-const sectorPick = (p, id) => `<label for="lf-s">גזרה</label><select id="lf-s" required>${p.sectors.some(s => s.id === id) || p.zones.some(z => z.name === id) ? '' : '<option value="" disabled selected>בחירת גזרה</option>'}${p.zones.map(z => z.sectors.length === 1 ? `<option value="${esc(z.sectors[0].id)}"${z.sectors[0].id === id ? ' selected' : ''}>${esc(z.sectors[0].full)}</option>` : `<optgroup label="זירת ${esc(z.name)}">${(z.sectors.some(s => !s.part) ? z.sectors : [{ id: z.name, label: 'כל הזירה' }, ...z.sectors]).map(s => `<option value="${esc(s.id)}"${s.id === id ? ' selected' : ''}>${esc(z.name)}: ${esc(s.label)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+const sectorPick = (p, id) => `<label for="lf-s">זירה</label><select id="lf-s" required>${p.sectors.some(s => s.id === id) || p.zones.some(z => z.name === id) ? '' : '<option value="" disabled selected>בחירת זירה</option>'}${p.zones.map(z => z.sectors.length === 1 ? `<option value="${esc(z.sectors[0].id)}"${z.sectors[0].id === id ? ' selected' : ''}>${esc(z.sectors[0].full)}</option>` : `<optgroup label="פיקוד ${esc(z.name)}">${(z.sectors.some(s => !s.part) ? z.sectors : [{ id: z.name, label: 'כל הפיקוד' }, ...z.sectors]).map(s => `<option value="${esc(s.id)}"${s.id === id ? ' selected' : ''}>${esc(z.name)}: ${esc(s.label)}</option>`).join('')}</optgroup>`).join('')}</select>`;
 /** מזהה של גזרה בחזרה לזירה ולגזרה. שם זירה יכול להכיל לוכסן, ולכן מחפשים ולא מפצלים. */
 const whereOf = (p, id) => { const s = find(p.sectors, id); return { 'זירה': s ? s.zone : id, 'גזרה': s ? s.part : '' }; };
 const placeField = x => `<label for="lf-p">מיקום</label><div class="lf-pl"><input id="lf-p" maxlength="120" value="${esc(x.place)}" list="lf-l" data-in="lf-place" autocomplete="off" placeholder="שם יישוב, או סימון על המפה"><button type="button" id="lf-m">${icon('pin')}סימון על המפה</button></div><datalist id="lf-l"></datalist><p class="lf-at mute" id="lf-at" role="status"></p>`;
@@ -72,8 +72,8 @@ export function stateForm(id) {
   if (!s) return;
   const t = tab('state'), row = t?.rows.find(r => (t.val(r, 'מזהה') || idOf(t.val(r, 'זירה'), t.val(r, 'גזרה'))) === id);
   const d = open(s.full, `<form><fieldset><legend>מצב</legend>${seg('lf-v', [...LEVELS.map((n, i) => [n, i])], s.manual ? LEVELS[s.level] : AUTO, i => `${bars(i)}${LEVELS[i]}`).replace('seg full', 'seg full lf-lv')}
-  <label class="lf-auto"><input type="radio" name="lf-v" value="${AUTO}"${s.manual ? '' : ' checked'}>${p.hasStage ? `לפי אירועי התרחיש בזירה, עכשיו ${LEVELS[s.auto]}` : 'בלי קביעה. המצב יעלה לבד עם אירועי התרחיש'}</label></fieldset>
-  <label for="lf-t">מה מתרחש בגזרה</label><textarea id="lf-t" rows="3" maxlength="400" placeholder="משפט או שניים, כמו שמוסרים בחילופי משמרת">${esc(s.text)}</textarea>${by({ at: s.textAt, by: s.by })}<p class="mute lf-hint">אין שינוי? לחיצה על "עדכון" רושמת שבדקתם עכשיו.</p>${foot('עדכון')}</form>`);
+  <label class="lf-auto"><input type="radio" name="lf-v" value="${AUTO}"${s.manual ? '' : ' checked'}>${p.hasStage ? `לפי אירועי התרחיש בפיקוד, עכשיו ${LEVELS[s.auto]}` : 'בלי קביעה. המצב יעלה לבד עם אירועי התרחיש'}</label></fieldset>
+  <label for="lf-t">מה מתרחש בזירה</label><textarea id="lf-t" rows="3" maxlength="400" placeholder="משפט או שניים, כמו שמוסרים בחילופי משמרת">${esc(s.text)}</textarea>${by({ at: s.textAt, by: s.by })}<p class="mute lf-hint">אין שינוי? לחיצה על "עדכון" רושמת שבדקתם עכשיו.</p>${foot('עדכון')}</form>`);
   submit(d, () => {
     const o = { 'מצב': val(d, 'lf-v'), 'תמונת מצב': $('#lf-t', d).value.trim() };
     close();
@@ -86,7 +86,7 @@ export function incForm(id, sector) {
   const p = picture(), x = id ? find(p.incs, id) : null;
   if (id && !x) return;
   const v = x || { text: '', place: '', point: null, status: INC[0], owner: '', urgent: false };
-  const d = open(x ? 'אירוע בגזרה' : 'דיווח על אירוע', `<form><label for="lf-t">מה קורה</label><textarea id="lf-t" rows="2" maxlength="500" required>${esc(v.text)}</textarea>
+  const d = open(x ? 'אירוע בזירה' : 'דיווח על אירוע', `<form><label for="lf-t">מה קורה</label><textarea id="lf-t" rows="2" maxlength="500" required>${esc(v.text)}</textarea>
   <div class="g2"><div>${sectorPick(p, x ? idOf(x.zone, x.part) : sector)}</div><fieldset><legend>דחיפות</legend>${seg('lf-u', pairs(URGENCY), v.urgent ? URGENT : URGENCY[0])}</fieldset></div>
   ${placeField(v)}
   <div class="g2"><fieldset><legend>סטטוס</legend>${seg('lf-st', pairs(INC), v.status)}</fieldset><div><label for="lf-o">מי מטפל</label><input id="lf-o" maxlength="80" value="${esc(v.owner)}" list="lf-ol" autocomplete="off"><datalist id="lf-ol">${roles().map(r => `<option value="${esc(r)}">`).join('')}</datalist></div></div>

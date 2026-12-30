@@ -17,7 +17,7 @@ export const LEVELS = ['שגרה', 'התראה', 'חירום', 'מלחמה'];
 export const URGENT = 'דחוף', URGENCY = ['רגיל', URGENT], INC = ['פתוח', 'בטיפול', 'נסגר'], CLOSED = 'נסגר';
 export const KINDS = ['לוחם', 'איסוף', 'אש', 'הגנה אווירית', 'הנדסה', 'רפואה', 'לוגיסטיקה', 'קשר', 'עורף', 'אחר'], POST = 'חמ"ל';
 export const FORCE = ['בעמדה', 'במשימה', 'בתנועה', 'עתודה', 'לא כשיר'];
-const COMMANDER = 'קמב"ץ', STALE = [90, 30, 30, 30];   // אחרי כמה דקות בלי עדכון הגזרה מסומנת, לפי הרמה
+const COMMANDER = 'ק. אג"ם', STALE = [90, 30, 30, 30];   // אחרי כמה דקות בלי עדכון הגזרה מסומנת, לפי הרמה
 
 const T = k => table('data', TABS[k][0]);
 export const tab = T;
@@ -118,9 +118,9 @@ export const roles = () => { const own = rowsOf(sc('רשימות')).map(({ v }) 
 /** איפה הפלוגה של הזירה עכשיו, לפי היומן: בחמ"ל, או בחוץ בקרב מגע או בדיבייט. */
 function presence(zone, company, es) {
   const n = ms(now()), out = /קרב מגע|דיבייט/, on = e => !['בוטל', 'נדחה'].includes(e.mark);
-  // השורה ביומן היא "זירת X", "זירת X (פלוגה א׳)" או רק הפלוגה
+  // השורה ביומן היא "פיקוד X", "פיקוד X (פלוגה א׳)" או רק הפלוגה
   const lane = e => plain((e.laneName || '').replace(/\s*\(.*$/, ''));
-  const mine = es.filter(e => on(e) && out.test(e.name) && (lane(e) === plain('זירת ' + zone) || (company && lane(e) === plain(company))));
+  const mine = es.filter(e => on(e) && out.test(e.name) && (lane(e) === plain('פיקוד ' + zone) || (company && lane(e) === plain(company))));
   const cur = mine.find(e => n >= e.from && n < e.to), next = mine.find(e => e.from > n && e.from - n <= 45 * MIN);
   return { out: cur, next: !cur && next };
 }
@@ -154,7 +154,7 @@ export function picture() {
       const at = [s?.at, ...f.map(x => x.at), ...i.map(x => x.at)].filter(Boolean).sort().at(-1) || '';
       // הרמה נקבעה ידנית לפני שהתרחיש עלה שלב
       const behind = manual && level < top && since > s.at;
-      return { id, zone: z.name, part: p.name, auto: top, label: p.name || (parts.length > 1 ? 'כל הזירה' : z.name), full: p.name ? z.name + ', ' + p.name : 'זירת ' + z.name, areas: p.areas, color: z.color, level, manual, text: s?.text || '', textAt: s?.at || '', by: s?.by || '', at, behind, stale: behind || (at !== '' && passed(at) > STALE[level]), forces: f, incs: i, open: i.filter(x => x.status !== CLOSED), man: sum(f) };
+      return { id, zone: z.name, part: p.name, auto: top, label: p.name || (parts.length > 1 ? 'כל הפיקוד' : z.name), full: p.name ? z.name + ', ' + p.name : 'פיקוד ' + z.name, areas: p.areas, color: z.color, level, manual, text: s?.text || '', textAt: s?.at || '', by: s?.by || '', at, behind, stale: behind || (at !== '' && passed(at) > STALE[level]), forces: f, incs: i, open: i.filter(x => x.status !== CLOSED), man: sum(f) };
     });
     const names = [...new Set([...roles(), ...posts.filter(here).map(p => p.name)])];
     return {
@@ -186,11 +186,11 @@ export function where(d) {
   const n = d.parts.length, got = d.parts.filter(t => t.status === GOT).length;
   if (d.status === CHECK) return 'החיתוך הגדודי הוגש, וממתין לבדיקת המנהלת';
   if (d.status === FIX) return 'חזר לחמ"ל הגדודי לתיקון';
-  if (!n) return 'אצל החמ"ל הגדודי, עוד לא ירד לזירות';
+  if (!n) return 'אצל החמ"ל הגדודי, עוד לא ירד לפיקודים';
   return `ירד ל${d.zones.join(', ')}. ` + (got === n ? 'כל התוצרים התקבלו, והחמ"ל הגדודי מאגד לחיתוך' : `התקבלו ${got} מתוך ${n} תוצרים`);
 }
 /** איפה המשימה של זירה אחת עומדת. run: אפשר עוד להגיש, ולכן השעון רץ. */
-export const step = t => ({ run: ['ירד', FIX].includes(t.status), text: t.status === CHECK ? 'הוגש לחמ"ל הגדודי' : t.status === FIX ? 'החמ"ל הגדודי החזיר לתיקון' : t.status === GOT ? 'החמ"ל הגדודי קיבל' : t.seen ? 'הזירה עובדת על זה' : 'הזירה עוד לא אישרה קבלה' });
+export const step = t => ({ run: ['ירד', FIX].includes(t.status), text: t.status === CHECK ? 'הוגש לחמ"ל הגדודי' : t.status === FIX ? 'החמ"ל הגדודי החזיר לתיקון' : t.status === GOT ? 'החמ"ל הגדודי קיבל' : t.seen ? 'הפיקוד עובד על זה' : 'הפיקוד עוד לא אישר קבלה' });
 
 /** מה השתנה לאחרונה, מכל הלשוניות יחד. zone: רק בזירה הזאת. */
 export function feed(p, n, zone) {

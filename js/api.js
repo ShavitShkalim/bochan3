@@ -134,12 +134,18 @@ export function write(k, action, body, apply) {
 addEventListener('beforeunload', e => { if (status.saving) e.preventDefault(); });
 
 // ---------- שורות בטבלה ----------
+/** עמודות ששמן הוחלף: פלוגה היא פיקוד, ומה שהיה גזרה הוא זירה. הקוד מכיר את השם הישן, והגיליון יכול להחזיק כל אחד מהם. */
+const RENAMED = { 'פיקודים מעורבים': 'זירות מעורבות', 'פיקוד מוביל': 'זירה מובילה', 'מענה מלכ"א ולוגיסטיקה': 'מענה מלכ"א' };
+export const canon = n => RENAMED[n] || n;
+/** בקובץ הנתונים העמודות "פיקוד" ו"זירה" מחליפות את "זירה" ו"גזרה". */
+const SHIFT = { 'זירה': 'פיקוד', 'גזרה': 'זירה' };
 
 /** גישה נוחה לטבלה: עמודות לפי שם (או '#3' לפי מיקום), ופעולות על שורות. */
 export function table(file, tab, n = 0) {
   const k = key(file, tab), data = get(k), b = data?.blocks[n];
   if (!b) return null;
-  const heads = b.cols.map(c => c.name), idx = name => heads.indexOf(name);
+  const heads = b.cols.map(c => c.name), shift = file === 'data' && heads.includes('פיקוד');
+  const idx = name => { const n = shift && SHIFT[name] || name, i = heads.indexOf(n); return i >= 0 ? i : heads.findIndex(h => canon(h) === canon(n)); };
   const head = { file, tab, col: b.col, heads }, find = d => d.blocks.find(x => x.col === b.col);
   const toSet = o => Object.fromEntries(Object.entries(o).map(([name, v]) => [name[0] === '#' ? +name.slice(1) : idx(name), String(v ?? '')]).filter(([i]) => i >= 0));
   const same = (r, row) => r.r === row.r && r.v.join('\u0001') === row.v.join('\u0001');

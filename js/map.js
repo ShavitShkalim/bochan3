@@ -40,6 +40,9 @@ function prepare(topo, near, far, names, relief) {
   // שם יכול לתאר כמה חלקים, וחלק יכול להשתייך לכמה שמות: חלק מנפת עכו הוא גם הגליל העליון
   const group = { 'ישראל': gs.filter(g => g.properties.il), 'מצרים': gs.filter(g => na(g) === 'מצרים'), 'כל יהודה ושומרון': gs.filter(g => na(g) === 'יו"ש') };
   gs.forEach(g => (g.properties.g || [g.properties.n]).forEach(n => (group[n] ||= []).push(g)));
+  // חלוקת פיקוד העורף: המרכז, וכל מה שסביבו
+  const mid = /^נפת (תל אביב|השרון|פתח תקווה|רמלה|רחובות)$/, rest = group['ישראל (ללא הצפון והדרום)'] || [];
+  group['מרכז הארץ'] = rest.filter(g => mid.test(g.properties.n)); group['סביב המרכז'] = rest.filter(g => !mid.test(g.properties.n));
   const home = new Set(Object.keys(group).filter(n => group[n].every(g => g.properties.il || na(g) === 'יו"ש')));
   const latlng = r => r.map(([x, y]) => [y, x]);
   const lines = (src, k) => (src[k] || []).map(a => pack(unzip(a, src.q))), lakes = src => src.lakes.map(r => r.map(a => latlng(unzip(a, src.q))));

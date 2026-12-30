@@ -10,7 +10,7 @@ let room = 'hq';
 /** המפה נבנית פעם אחת וחיה מחוץ לציור של המסך, כדי שרענון לא יאפס אותה. */
 const el = document.createElement('div');
 el.className = 'mp';
-el.innerHTML = `<div class="mp-map" dir="ltr" role="application" aria-label="מפה"></div><section class="mp-side" aria-label="זירות"></section>
+el.innerHTML = `<div class="mp-map" dir="ltr" role="application" aria-label="מפה"></div><section class="mp-side" aria-label="פיקודים"></section>
 <div class="mp-btns"><button data-act="mzoom" data-d="1" aria-label="התקרבות" title="התקרבות">${icon('plus')}</button><button data-act="mzoom" data-d="-1" aria-label="התרחקות" title="התרחקות">${icon('minus')}</button><button data-act="mhome" aria-label="חזרה לתצוגה המלאה" title="חזרה לתצוגה המלאה">${icon('target')}</button>${document.fullscreenEnabled ? `<button data-act="mfull" aria-label="מסך מלא" title="מסך מלא">${icon('full')}</button>` : ''}</div><div class="mp-msg" role="status"></div>`;
 const side = $('.mp-side', el), msg = $('.mp-msg', el);
 const narrow = () => matchMedia('(max-width:700px)').matches;
@@ -50,10 +50,10 @@ function panel() {
   const line = (cls, list, o, name, small) => `<li class="${cls}"><button class="nm" data-act="mrow"${attr(o)}>${esc(name)}${small ? `<small>${esc(small)}</small>` : ''}</button>${cells(list, o, name)}<button class="ic" data-act="mfit"${attr(o)} aria-label="התמקדות על ${esc(name)}" title="התמקדות על ${esc(name)}">${icon('target')}</button></li>`;
   const rows = zs.map(z => {
     const mine = all.filter(b => b.z === z.name), subs = z.parts.filter(p => p.name !== z.name && mine.some(b => b.p === p.name)), one = subs.length === 1 && z.parts.length === 1;
-    return line('mz', mine, { z: z.name }, !d.all && zs.length === 1 ? 'כל הזירה' : z.name, one && subs[0].name) + (one ? '' : subs.map(p => line('mp-s', mine.filter(b => b.p === p.name), { z: z.name, p: p.name }, p.name)).join(''));
+    return line('mz', mine, { z: z.name }, !d.all && zs.length === 1 ? 'כל הפיקוד' : z.name, one && subs[0].name) + (one ? '' : subs.map(p => line('mp-s', mine.filter(b => b.p === p.name), { z: z.name, p: p.name }, p.name)).join(''));
   }).join('');
   const list = all.length > 1 && `<div class="mp-c"><span>${d.all ? '<button class="txt" data-act="mall">הכול</button><button class="txt" data-act="mnone">ניקוי</button>' : ''}</span>${SIDES.map(([s, short, long]) => { const l = all.filter(b => b.s === s); return l.length ? `<span class="mp-hd"><small aria-hidden="true">${short}</small>${box(l, { s }, 'כל ' + long)}</span>` : '<i></i>'; }).join('')}<i></i></div><ul>${rows}</ul>`;
-  const title = d.all ? 'בחירת זירות' : zs.map(z => 'זירת ' + z.name).join(', ');
+  const title = d.all ? 'בחירת פיקודים וזירות' : zs.map(z => 'פיקוד ' + z.name).join(', ');
   return `<div class="mp-h${list ? '' : ' solo'}" style="--z:${esc(zs[0].color)}">${d.all ? icon('layers') : '<i></i>'}<h2>${esc(title)}</h2>${list ? `<button class="ic" data-act="mfold" aria-expanded="${!fold}" aria-label="${fold ? 'פתיחת הרשימה' : 'סגירת הרשימה'}">${icon(fold ? 'down' : 'up')}</button>` : ''}</div>
   ${fold || !list ? '' : `<div class="mp-b">${list}${lost.length ? `<p class="err">אזורים שלא נמצאו במפה: ${esc(lost.join(', '))}</p>` : ''}</div>`}`;
 }
@@ -61,9 +61,9 @@ function panel() {
 function message() {
   const d = data(), staff = !session.room;
   if (broken) return ['המפה לא נטענה', broken, `<button data-act="mretry">ניסיון נוסף</button>`];
-  if (d) return d.zones.length ? null : d.all ? ['עוד לא הוגדרו זירות', staff ? 'מוסיפים אותן בלשונית "זירות במפה".' : ''] : ['עוד לא נקבעה זירה', staff ? 'משייכים לפלוגה זירה בלשונית "חמ"לים".' : 'המפה תופיע כאן כשהמנהלת תשייך זירה.'];
+  if (d) return d.zones.length ? null : d.all ? ['עוד לא הוגדרו פיקודים', staff ? 'מוסיפים אותן בלשונית "זירות במפה".' : ''] : ['עוד לא נקבע פיקוד', staff ? 'משייכים לפלוגה פיקוד בלשונית "חמ"לים".' : 'המפה תופיע כאן כשהמנהלת תשייך פיקוד.'];
   if (status.code === 'version') return ['המפות עוד לא מחוברות לשרת', 'צריך להוסיף את הקובץ War לפרויקט של Google Apps Script ולפרוס גרסה חדשה. שאר האתר עובד כרגיל.'];
-  if (status.state === 'error') return ['הזירות לא נטענו', status.msg];
+  if (status.state === 'error') return ['הפיקודים לא נטענו', status.msg];
   return ['', 'טוען את המפה'];
 }
 
@@ -113,7 +113,7 @@ const HOLD = '<div id="mp"></div>';
 export const mapsView = {
   want: () => ({ tables: [], war: room }),
   enter([id]) { room = ROOMS.some(r => r[0] === id) ? id : 'hq'; },
-  html: () => `<h1 class="vh">מפות</h1><div class="mbar"><nav class="seg" aria-label="חמ&quot;לים">${ROOMS.map(([id, n]) => `<a id="mt-${id}" href="#/maps/${id}"${id === room ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav><div class="act end"><a class="btn" href="#/tables/data/${encodeURIComponent('זירות במפה')}">${icon('table')}<span>עריכת הזירות</span></a><button data-act="mpass">${icon('key')}<span>סיסמאות</span></button></div></div>${HOLD}`,
+  html: () => `<h1 class="vh">מפות</h1><div class="mbar"><nav class="seg" aria-label="חמ&quot;לים">${ROOMS.map(([id, n]) => `<a id="mt-${id}" href="#/maps/${id}"${id === room ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav><div class="act end"><a class="btn" href="#/tables/data/${encodeURIComponent('זירות במפה')}">${icon('table')}<span>עריכת הפיקודים</span></a><button data-act="mpass">${icon('key')}<span>סיסמאות</span></button></div></div>${HOLD}`,
   after: mount
 };
 /** המפה של חמ"ל שנכנס עם הסיסמה שלו. */

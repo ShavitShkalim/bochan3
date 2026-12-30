@@ -13,7 +13,7 @@ export const bars = n => `<svg class="lvl l${n}" viewBox="0 0 19 16" aria-hidden
 /** נבנית פעם אחת וחיה מחוץ לציור של המסך, כדי שרענון לא יאפס את התצוגה. */
 const el = document.createElement('div');
 el.className = 'mp lm';
-el.innerHTML = `<div class="mp-map" dir="ltr" role="application" aria-label="מפת הגזרות"></div>
+el.innerHTML = `<div class="mp-map" dir="ltr" role="application" aria-label="מפת הזירות"></div>
 <div class="mp-btns"><button data-act="lm-zoom" data-d="1" aria-label="התקרבות" title="התקרבות">${icon('plus')}</button><button data-act="lm-zoom" data-d="-1" aria-label="התרחקות" title="התרחקות">${icon('minus')}</button><button data-act="lm-home" aria-label="חזרה לתצוגה המלאה" title="חזרה לתצוגה המלאה">${icon('target')}</button></div>
 <div class="lm-key" aria-hidden="true">${LEVELS.map((n, i) => `<span>${bars(i)}${n}</span>`).join('')}</div>
 <div class="lm-pick" role="status"><b>לוחצים על המקום במפה</b><button data-act="lm-stop">ביטול</button></div><div class="mp-msg" role="status"></div>`;
