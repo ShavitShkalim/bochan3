@@ -101,7 +101,7 @@ function login(msg = '', tab) {
   document.body.classList.remove('room'); document.title = 'בוחן 3';
   status.state = 'idle';
   menu(false); top.hidden = true;
-  main.innerHTML = `<div class="login"><form id="lgn"><img src="icon.svg" alt="" width="64" height="64"><h1>בוחן 3</h1>
+  main.innerHTML = `<div class="login"><form id="lgn"><img src="img/logo.png" alt="גדוד אלון" width="120" height="120"><h1>בוחן 3</h1>
   <fieldset class="rooms"><legend>לאיזה חמ"ל נכנסים?</legend>${ROOMS.map(([id, n]) => `<label><input type="radio" name="room" value="${id}"${id === tab ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</fieldset>
   ${session.fixedUrl ? '' : `<label for="in-u">כתובת החיבור</label><input id="in-u" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(session.url)}" required>`}
   <label for="in-p" id="in-l"></label><input id="in-p" type="password" autocomplete="current-password" required>
