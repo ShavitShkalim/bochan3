@@ -46,11 +46,11 @@ export const lastDue = () => TIMES.includes(+LS.get('drill.due')) ? +LS.get('dri
 // ---------- נוסח ----------
 /** העמודות שאפשר לשלוח, והכותרת של כל אחת בתוך ההודעה. */
 export const PARTS = [['פירוט', ''], ['משימה', 'משימה'], ['תוצר נדרש', 'תוצר נדרש'], ['זירות מעורבות', 'זירות מעורבות'], ['מיקום במפה', 'מיקום']];
-const LABEL = new RegExp(`^(${PARTS.map(p => p[1]).filter(Boolean).join('|')}):`, 'gm');
+const LABEL = new RegExp(`^(${PARTS.map(p => p[1]).filter(Boolean).join('|')}|הערות|מהימנות):`, 'gm');
 /** הפתיחה של כל הודעה בתרגיל. */
 export const OPENING = /^\s*תרגיל, תרגיל, תרגיל\.?\s*/;
-/** הנוסח שהחמ"ל הגדודי מקבל. לפי חוקי התרגיל, כל הודעה נפתחת ב"תרגיל" שלוש פעמים. */
-export const compose = (v, on) => ['תרגיל, תרגיל, תרגיל.', ...PARTS.filter(([c]) => on.includes(c) && v(c)).map(([c, l]) => (l ? l + ': ' : '') + v(c))].join('\n\n');
+/** הנוסח שהחמ"ל הגדודי מקבל: הרקע, הידיעות אחת אחרי השנייה, ואז המשימה. לפי חוקי התרגיל, כל הודעה נפתחת ב"תרגיל" שלוש פעמים. */
+export const compose = (v, on, items = []) => { const a = PARTS.map(([c, l]) => on.includes(c) && v(c) ? (l ? l + ': ' : '') + v(c) : ''); return ['תרגיל, תרגיל, תרגיל.', a[0], ...items.map(x => x.text), ...a.slice(1)].filter(Boolean).join('\n\n'); };
 /** טקסט חופשי לתצוגה: שורות, כותרות מודגשות וקישורים. */
 export const rich = s => String(s ?? '').split(/(https:\/\/[^\s<>"']+)/).map((x, i) => i % 2 ? `<a href="${link(x)}" target="_blank" rel="noopener" dir="ltr">${esc(x)}</a>` : esc(x).replace(LABEL, '<b>$1:</b>')).join('');
 

@@ -4,6 +4,7 @@ import { session, get, call, write, LS, TASKS } from './api.js';
 import { $, $$, esc, icon, act, change, open, close, save, toast, twice } from './ui.js';
 import { S, GOT, SHUT, live, mark, ago, due, tick, rich, rounds, clock, fileList, pickDue, lastDue, OPENING } from './drop.js';
 import { include } from './attach.js';
+import { brief, briefing, has, meta, title } from './intel.js';
 import { ROOMS } from './config.js';
 
 const rows = () => get(TASKS)?.rows || [], event = id => rows().find(r => r.id === id);
@@ -28,61 +29,74 @@ export function parts(r, look) {
   if (!rooms().length || !r.parts) return '';
   const on = live(r.status), n = r.parts.filter(p => p.status === GOT).length, all = r.parts.filter(p => p.status !== S.off).length;
   if (!on && !r.parts.length) return '';
-  // המשימה והתוצר הנדרש הם מה שהמנהלת ביקשה מהגדודי, ולא ידיעות שחייבות לרדת
-  const left = on && r.parts.length ? pieces(r.text).filter(x => !/^(משימה|תוצר נדרש): /.test(x) && !r.parts.some(p => p.status !== S.off && p.text.includes(x))).length : 0;
+  const items = on ? brief(r.text).items : [], left = r.parts.length ? items.filter(x => !r.parts.some(p => p.status !== S.off && has(p.text, x.id))).length : 0;
   return `<section class="pts"><header><h3>זירות${all ? ` <small>${n} מתוך ${all} התקבלו</small>` : ''}</h3>${on && !look ? `<button class="${r.parts.length ? '' : 'go'}" data-act="split" data-id="${esc(r.id)}">${icon('drop')}הורדה לזירות</button>` : ''}</header>
-  ${r.parts.length ? `<ul>${r.parts.map(p => line(p, r, look)).join('')}</ul>` : `<p class="mute">${look ? 'עוד לא ירדו משימות לזירות.' : 'מקטלגים את הידיעות ומורידים כל אחת לזירה שלה.'}</p>`}
+  ${r.parts.length ? `<ul>${r.parts.map(p => line(p, r, look)).join('')}</ul>` : `<p class="mute">${look ? 'עוד לא ירדו משימות לזירות.' : items.length ? 'מקטלגים את הידיעות. כל ידיעה יכולה לרדת לכמה זירות.' : 'בוחרים לאילו זירות המשימה יורדת.'}</p>`}
   ${left ? `<p class="unseen">${left === 1 ? 'ידיעה אחת עוד לא ירדה לאף זירה.' : `${left} ידיעות עוד לא ירדו לאף זירה.`}</p>` : ''}</section>`;
 }
 /** כמה תוצרים של פלוגות מחכים לבדיקה. */
 export const waiting = r => live(r.status) ? (r.parts || []).filter(p => p.status === S.wait).length : 0;
 
 // ---------- קטלוג ----------
-/** מפרק את האירוע לידיעות: כל סעיף ברשימה, ובטקסט רגיל כל משפט. משימה, תוצר נדרש ו"ידיעה 3: ..." נשארים שלמים. */
-const BULLET = /^(\d{1,2}[.)]|[-–•*])\s+/;
-export const pieces = text => String(text || '').replace(OPENING, '').split('\n').map(x => x.trim()).filter(Boolean)
-  .flatMap(x => BULLET.test(x) ? [x.replace(BULLET, '')] : /^[^\s:]+(\s[^\s:]+){0,2}: /.test(x) ? [x] : x.split(/(?<=[^\s.]{2}[.!?])\s+/));
-const compose = (list, want) => ['תרגיל, תרגיל, תרגיל.', list.join('\n'), want && 'תוצר נדרש: ' + want].filter(Boolean).join('\n\n');
+const compose = (rest, items, task, want) => ['תרגיל, תרגיל, תרגיל.', rest, ...items.map(x => x.text), task && 'משימה: ' + task, want && 'תוצר נדרש: ' + want].filter(Boolean).join('\n\n');
+const MAX = 5000;             // המגבלה של השרת לנוסח של זירה אחת
 
 const plans = new Map();      // חלוקה שנסגרה באמצע נשמרת עד שהיא יורדת
 export const quietSplit = () => plans.clear();
 
 function splitForm(r) {
-  const list = pieces(r.text), key = r.id + '|' + r.at, sent = i => r.parts.filter(p => p.status !== S.off && p.text.includes(list[i])).map(p => p.room);
-  const P = plans.get(key) || { pick: {}, own: {}, name: r.name, want: '' };
+  const b = brief(r.text), list = b.items, all = rooms().map(z => z.id), key = r.id + '|' + r.at;
+  // נוסח שאין בו ידיעות ולא מסומנת בו משימה הוא כולו המשימה. רקע יורד עם המשימה רק כשאין ידיעות
+  if (!list.length && !b.task) { b.task = b.rest; b.rest = ''; }
+  const P = plans.get(key) || { pick: {}, own: {}, name: r.name, task: b.task, want: b.want, rest: !list.length };
   plans.set(key, P);
+  const sent = x => r.parts.filter(p => p.status !== S.off && has(p.text, x.id)).map(p => p.room);
+  const chips = i => `<div class="chips" role="group" aria-label="הזירות של ידיעה ${esc(list[i].id)}">${rooms().map(z => `<button type="button" class="chip" data-i="${i}" data-r="${z.id}" title="${esc(company(z.id))}">${esc(place(z.id))}</button>`).join('')}<button type="button" class="txt" data-every="${i}"></button></div>`;
+  const cat = `<fieldset><legend>הידיעות</legend><p class="mute">כל ידיעה יכולה לרדת לכמה זירות.</p>
+  <ol class="cat">${list.map((x, i) => { const s = sent(x); return `<li><details><summary>${title(x)}${meta(x)}</summary><p class="rich">${rich(x.body)}</p></details>${chips(i)}${s.length ? `<small class="mute">כבר ירדה: ${esc(s.map(place).join(', '))}</small>` : ''}</li>`; }).join('')}</ol><p class="mute" id="sp-l"></p></fieldset>`;
+  const where = '<div class="chips" id="sp-r"></div>';
   const d = open('הורדה לזירות', `<form id="sp"><p class="dn"><b>${esc(r.name)}</b></p>
-  <fieldset><legend>קטלוג הידיעות</legend><p class="mute">לכל ידיעה בוחרים לאילו זירות היא יורדת. אפשר לבחור כמה.</p>
-  <ol class="cat">${list.map((x, i) => { const s = sent(i); return `<li><p class="rich">${rich(x)}</p><div class="chips" role="group" aria-label="הזירות של ידיעה ${i + 1}">${rooms().map(z => `<button type="button" class="chip" data-i="${i}" data-r="${z.id}" title="${esc(company(z.id))}">${esc(place(z.id))}</button>`).join('')}</div>${s.length ? `<small class="mute">כבר ירדה: ${esc(s.map(place).join(', '))}</small>` : ''}</li>`; }).join('')}</ol></fieldset>
+  ${list.length ? cat : `<fieldset><legend>לאילו זירות המשימה יורדת</legend><p class="mute">באירוע הזה אין ידיעות, רק משימה.</p>${where}</fieldset>`}
+  <label for="sp-m">המשימה לזירות</label><textarea id="sp-m" rows="2" maxlength="2000" placeholder="מה כל זירה צריכה לעשות עם מה שקיבלה">${esc(P.task)}</textarea>
+  ${b.rest ? `<label class="ck1"><input type="checkbox" id="sp-b"${P.rest ? ' checked' : ''}><span>לצרף את הרקע מהמנהלת<small>${esc(b.rest)}</small></span></label>` : ''}
   <div class="g2"><div><label for="sp-n">כותרת המשימה</label><input id="sp-n" maxlength="120" required autocomplete="off" value="${esc(P.name)}"></div>
-  <div><label for="sp-w">תוצר נדרש מהזירות</label><input id="sp-w" maxlength="300" autocomplete="off" placeholder="למשל: חיתוך מצב והמלצה" value="${esc(P.want)}"></div></div>
+  <div><label for="sp-w">תוצר נדרש מהזירות</label><input id="sp-w" maxlength="300" autocomplete="off" placeholder="למשל: חיתוך מצב והמלצה" value="${esc(P.want.replace(/\s*\n\s*/g, ' '))}"></div></div>
   <fieldset><legend>זמן להגשה</legend><div class="chips" id="sp-d"></div></fieldset>
-  <fieldset><legend>מה כל זירה תראה</legend><div class="chips" id="sp-r"></div><div id="sp-o"></div></fieldset>
+  <fieldset><legend>מה כל זירה תראה</legend>${list.length ? where : ''}<div id="sp-o"></div></fieldset>
   <p class="err" id="sp-e" role="alert"></p><div class="act stick"><button class="go" id="sp-go"></button><button type="button" data-act="close">סגירה</button></div></form>`, true);
-  const when = pickDue($('#sp-d', d), lastDue()), out = $('#sp-o', d), go = $('#sp-go', d), on = () => rooms().map(z => z.id).filter(z => P.pick[z]);
-  const auto = z => compose([...P.pick[z]].sort((a, b) => a - b).map(i => list[i]), P.want), text = z => P.own[z] ?? auto(z);
+  const when = pickDue($('#sp-d', d), lastDue()), out = $('#sp-o', d), go = $('#sp-go', d), on = () => all.filter(z => P.pick[z]);
+  const auto = z => compose(P.rest && b.rest, [...P.pick[z]].sort((x, y) => x - y).map(i => list[i]), P.task, P.want), text = z => P.own[z] ?? auto(z);
+  const every = i => all.every(z => P.pick[z]?.has(i));
+  const set = (z, i, yes) => { const s = P.pick[z] ||= new Set(); if (yes) s.add(i); else s.delete(i); if (!s.size && P.own[z] == null) delete P.pick[z]; };
   const buttons = () => {
     $$('[data-i]', d).forEach(b => b.setAttribute('aria-pressed', !!P.pick[b.dataset.r]?.has(+b.dataset.i)));
-    $('#sp-r', d).innerHTML = rooms().map(z => `<button type="button" class="chip" data-z="${z.id}" aria-pressed="${!!P.pick[z.id]}">${esc(place(z.id))}</button>`).join('');
-    const n = on().length;
+    $$('[data-every]', d).forEach(x => { x.textContent = every(+x.dataset.every) ? 'ניקוי' : 'כל הזירות'; });
+    $('#sp-r', d).innerHTML = rooms().map(z => `<button type="button" class="chip" data-z="${z.id}" aria-pressed="${!!P.pick[z.id]}">${esc(place(z.id))}</button>`).join('') + `<button type="button" class="txt" data-zall>${on().length === all.length ? 'ניקוי' : 'כל הזירות'}</button>`;
+    const n = on().length, left = list.filter((x, i) => !sent(x).length && !all.some(z => P.pick[z]?.has(i))).length;
+    if (list.length) $('#sp-l', d).textContent = !left ? 'לכל הידיעות נבחרה זירה.' : left === list.length ? '' : left === 1 ? 'ידיעה אחת עוד בלי זירה.' : `${left} ידיעות עוד בלי זירה.`;
     go.innerHTML = icon('drop') + (n === 1 ? `הורדה ל${esc(place(on()[0]))}` : n ? `הורדה ל-${n} זירות` : 'הורדה לזירות');
   };
   const note = z => { const c = $(`[data-own="${z}"]`, out); if (c) c.innerHTML = P.own[z] == null ? '' : 'הנוסח נערך ידנית, ולכן הקטלוג כבר לא משנה אותו. <button type="button" class="txt" data-back="' + z + '">חזרה לנוסח מהקטלוג</button>'; };
   const draw = () => {
-    out.innerHTML = on().map(z => `<div class="zt"><label for="sp-${z}">${label(z)}</label><textarea id="sp-${z}" data-t="${z}" rows="4" maxlength="5000"></textarea><p class="mute" data-own="${z}"></p></div>`).join('') || '<p class="mute">בוחרים זירות בקטלוג, או כאן כדי לכתוב נוסח בלי ידיעה מהאירוע.</p>';
+    out.innerHTML = on().map(z => `<div class="zt"><label for="sp-${z}">${label(z)}</label><textarea id="sp-${z}" data-t="${z}" rows="4" maxlength="5000"></textarea><p class="mute" data-own="${z}"></p></div>`).join('') || `<p class="mute">${list.length ? 'הנוסח של כל זירה יופיע כאן אחרי שבוחרים לה ידיעה. אפשר גם לבחור כאן זירה שתקבל רק את המשימה.' : 'הנוסח של כל זירה יופיע כאן אחרי שבוחרים אותה.'}</p>`;
     on().forEach(z => { $('#sp-' + z, out).value = text(z); note(z); });
     buttons(); $('#sp-e', d).textContent = '';
   };
   d.querySelector('form').onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.i) { const z = b.dataset.r, i = +b.dataset.i, s = P.pick[z] ||= new Set(); if (s.has(i)) s.delete(i); else s.add(i); if (!s.size && P.own[z] == null) delete P.pick[z]; draw(); }
+    if (b.dataset.i) { const z = b.dataset.r, i = +b.dataset.i; set(z, i, !P.pick[z]?.has(i)); draw(); }
+    else if (b.dataset.every) { const i = +b.dataset.every, yes = !every(i); all.forEach(z => set(z, i, yes)); draw(); }
+    else if ('zall' in b.dataset) { const yes = on().length < all.length; all.forEach(z => { if (yes) P.pick[z] ||= new Set(); else { delete P.pick[z]; delete P.own[z]; } }); draw(); $('#sp-r [data-zall]', d).focus(); }
     else if (b.dataset.z) { const z = b.dataset.z; if (P.pick[z]) { delete P.pick[z]; delete P.own[z]; } else P.pick[z] = new Set(); draw(); $(`#sp-r [data-z="${z}"]`, d).focus(); }
     else if (b.dataset.back) { delete P.own[b.dataset.back]; draw(); }
   };
   out.oninput = e => { const z = e.target.dataset.t; if (e.target.value === auto(z)) delete P.own[z]; else P.own[z] = e.target.value; note(z); };
   $('#sp-n', d).oninput = e => { P.name = e.target.value; };
-  $('#sp-w', d).oninput = e => { P.want = e.target.value.trim(); on().forEach(z => { if (P.own[z] == null) $('#sp-' + z, out).value = auto(z); }); };
+  const again = () => on().forEach(z => { if (P.own[z] == null) $('#sp-' + z, out).value = auto(z); });
+  $('#sp-w', d).oninput = e => { P.want = e.target.value.trim(); again(); };
+  $('#sp-m', d).oninput = e => { P.task = e.target.value.trim(); again(); };
+  if (b.rest) $('#sp-b', d).onchange = e => { P.rest = e.target.checked; again(); };
   draw();
   $('#sp', d).onsubmit = e => {
     e.preventDefault();
@@ -91,6 +105,8 @@ function splitForm(r) {
     if (!name) return $('#sp-n', d).focus();
     const none = zs.find(z => !text(z).replace(OPENING, '').trim());
     if (none) { err(`אין מה להוריד ל${place(none)}. צריך לבחור ידיעה או לכתוב נוסח.`); return $('#sp-' + none, d).focus(); }
+    const big = zs.find(z => text(z).trim().length > MAX);
+    if (big) { err(`הנוסח ל${place(big)} ארוך מדי: ${text(big).trim().length} תווים, ואפשר עד ${MAX}.`); return $('#sp-' + big, d).focus(); }
     if (!cur || !live(cur.status)) { close(); return toast('האירוע נסגר בינתיים, ואי אפשר להוריד ממנו משימות', { bad: true }); }
     const t = when(), items = zs.map(z => ({ room: z, name, text: text(z).trim(), due: t }));
     close();
@@ -110,7 +126,7 @@ function review(id, note = '') {
   const d = open(w ? 'בדיקת התוצר' : 'משימה של זירה', `<form id="pr"><p class="dn"><span>${label(p.room)}</span><span>${esc(p.name)}</span>${mark(p.status)}</p>
   <div class="ckg"><div><h3>מה הוגש${p.sent && p.status !== S.fix ? ` ב-<bdi>${esc(p.sent)}</bdi>` : ''}</h3>${p.reply || p.files?.length ? `<div class="sent">${p.reply ? `<p class="rich">${rich(p.reply)}</p>` : ''}${files(p)}</div>` : `<p class="mute">${got ? 'התוצר נמסר בעל פה.' : 'עוד לא הוגש תוצר באתר. אפשר לקבל גם תוצר שנמסר בעל פה.'}</p>`}
   ${rounds(p.notes).map(x => `<div class="fixbox"><b>דגשים שנמסרו${x.head ? `, ${esc(x.head)}` : ''}</b><p class="rich">${rich(x.text)}</p></div>`).join('')}</div>
-  <div><h3>מה ירד לזירה${p.at ? ` ב-<bdi>${esc(p.at)}</bdi>` : ''}</h3><p class="rich">${rich(p.text)}</p><p class="mute">${[p.due && `להגשה עד <bdi>${esc(p.due)}</bdi>`, p.seen ? `התקבלה ב-<bdi>${esc(p.seen)}</bdi>` : 'עוד לא אושרה קבלה'].filter(Boolean).join(', ')}</p></div></div>
+  <div><h3>מה ירד לזירה${p.at ? ` ב-<bdi>${esc(p.at)}</bdi>` : ''}</h3>${briefing(p.text)}<p class="mute">${[p.due && `להגשה עד <bdi>${esc(p.due)}</bdi>`, p.seen ? `התקבלה ב-<bdi>${esc(p.seen)}</bdi>` : 'עוד לא אושרה קבלה'].filter(Boolean).join(', ')}</p></div></div>
   ${can ? `${got ? '' : `<fieldset><legend>החלטה</legend><div class="seg full">${[['ok', 'קבלת התוצר'], ['fix', 'חזרה לתיקון']].map(([k, n]) => `<label><input type="radio" name="pv" value="${k}"><span>${n}</span></label>`).join('')}</div></fieldset>`}
   <div id="pr-f" hidden><label for="pr-n">${got ? 'להחזיר לתיקון? מה חסר' : 'מה לתקן'}</label><textarea id="pr-n" rows="3" maxlength="2000"></textarea><fieldset><legend>זמן לתיקון</legend><div class="chips" id="pr-d"></div></fieldset></div>
   <p class="err" id="pr-e" role="alert">${esc(note)}</p><div class="act"><button class="go">שמירת ההחלטה</button><button type="button" data-act="close">סגירה</button>${got ? '' : '<button type="button" class="txt end" id="pr-x">ביטול המשימה</button>'}</div>` : `<p class="mute">${p.status === SHUT ? 'האירוע נסגר, ולכן גם המשימה.' : p.status === S.off ? 'המשימה בוטלה.' : 'האירוע נסגר.'}</p><div class="act"><button type="button" data-act="close">סגירה</button></div>`}</form>`, true);

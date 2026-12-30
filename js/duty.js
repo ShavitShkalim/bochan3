@@ -5,6 +5,7 @@ import { $, $$, esc, act, change, save, toast, empty, loading } from './ui.js';
 import { S, GOT, live, mark, ago, due, tick, rich, rounds, clock, fileList, beep, badge, fresh } from './drop.js';
 import { attach, attached, touched, upload, busy, clear } from './attach.js';
 import { parts, merge, waiting, place, quietSplit } from './split.js';
+import { briefing } from './intel.js';
 import { render } from './app.js';
 
 export const ROOM = 'bn';
@@ -26,7 +27,7 @@ function card(r, look) {
   return `<article class="job r-${r.status === S.fix ? 'fix' : waiting ? 'wait' : 'down'}" data-id="${id}"><header><h2>${esc(nameless(r))}</h2>${mark(r.status, r.status === S.down ? 'לביצוע' : '')}</header>
   <p class="meta">${meta(r)}</p>
   ${r.status === S.fix ? notes(r) : ''}
-  <div class="rich">${rich(r.text) || '<span class="mute">הנוסח לא מולא. כדאי לשאול את ' + boss() + '.</span>'}</div>
+  ${r.text ? briefing(r.text) : `<p class="mute">הנוסח לא מולא. כדאי לשאול את ${boss()}.</p>`}
   ${parts(r, look)}
   ${waiting ? `<div class="sent"><b>הוגש ב-<bdi>${esc(r.sent)}</bdi></b>${reply(r)}</div>` : ''}
   ${look || r.seen || waiting ? r.seen && !waiting ? `<p class="mute got">התקבלה ב-<bdi>${esc(r.seen)}</bdi></p>` : '' : `<button class="ack" data-act="ack" data-id="${id}">קיבלנו את המשימה</button>`}
@@ -43,7 +44,7 @@ export function duty(look) {
   const all = rows(), open = all.filter(r => r.status === S.down || r.status === S.fix).sort((a, b) => (b.status === S.fix) - (a.status === S.fix)), wait = all.filter(r => r.status === S.wait), done = all.filter(r => !live(r.status));
   return `${open.length ? `<div class="jobs">${open.map(r => card(r, look)).join('')}</div>` : empty('אין משימות פתוחות', look ? 'משימה שתרד מהמסך "אירועים" תופיע כאן.' : `משימה חדשה ${boss('מ')} תופיע כאן, עם צליל.`)}
   ${wait.length ? `<h2 class="dh2">ממתינות לבדיקת ${boss()} <small>${wait.length}</small></h2><div class="jobs">${wait.map(r => card(r, look)).join('')}</div>` : ''}
-  ${done.length ? `<h2 class="dh2">הסתיימו <small>${done.length}</small></h2><ul class="dones">${[...done].reverse().map((r, i) => `<li><details${!i && r.plan ? ' open' : ''}><summary>${mark(r.status)}<span>${esc(nameless(r))}</span>${r.at ? `<small><bdi>${esc(r.at)}</bdi></small>` : ''}</summary>${r.plan ? `<div class="plan"><b>אור ירוק מהמנהלת</b><p class="rich">${rich(r.plan)}</p></div>` : ''}<div class="rich">${rich(r.text)}</div>${parts(r, look)}${r.reply || r.files?.length ? `<div class="sent"><b>מה הוגש</b>${reply(r)}</div>` : ''}${notes(r)}</details></li>`).join('')}</ul>` : ''}`;
+  ${done.length ? `<h2 class="dh2">הסתיימו <small>${done.length}</small></h2><ul class="dones">${[...done].reverse().map((r, i) => `<li><details${!i && r.plan ? ' open' : ''}><summary>${mark(r.status)}<span>${esc(nameless(r))}</span>${r.at ? `<small><bdi>${esc(r.at)}</bdi></small>` : ''}</summary>${r.plan ? `<div class="plan"><b>אור ירוק מהמנהלת</b><p class="rich">${rich(r.plan)}</p></div>` : ''}${briefing(r.text)}${parts(r, look)}${r.reply || r.files?.length ? `<div class="sent"><b>מה הוגש</b>${reply(r)}</div>` : ''}${notes(r)}</details></li>`).join('')}</ul>` : ''}`;
 }
 
 const need = () => rows().reduce((n, r) => n + (r.status === S.fix || (r.status === S.down && !r.seen) ? 1 : 0) + waiting(r), 0);

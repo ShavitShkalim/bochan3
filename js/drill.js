@@ -3,6 +3,7 @@
 import { table, get, loaded, call, refresh, key, status, session, onChange, LS } from './api.js';
 import { $, $$, esc, icon, act, change, toast, save, open, close, twice, options, empty, loading } from './ui.js';
 import { S, live, kind, mark, clock, ago, due, isTime, tick, compose, PARTS, rich, rounds, addRound, fileCell, fileList, beep, badge, fresh, pickDue, lastDue } from './drop.js';
+import { brief, briefing, intelList, meta, title } from './intel.js';
 import { duty, ROOM } from './duty.js';
 import { render, go } from './app.js';
 
@@ -181,7 +182,7 @@ function track(e) {
   ${r.reply || r.files ? `<div class="sent"><b>מה הוגש</b>${sentBody(r)}</div>` : ''}
   ${rounds(r.notes).map(x => `<div class="fixbox"><b>דגשים שנמסרו${x.head ? `, ${esc(x.head)}` : ''}</b>${text(x.text)}</div>`).join('')}
   ${r.plan ? `<details><summary>מה ירד עם האור הירוק</summary>${text(r.plan)}</details>` : ''}
-  ${r.text ? `<details><summary>הנוסח שנשלח לחמ"ל</summary>${text(r.text)}</details>` : ''}</section>`;
+  ${r.text ? `<details><summary>הנוסח שנשלח לחמ"ל</summary>${briefing(r.text)}</details>` : ''}</section>`;
 }
 
 /** מה ירד לכל זירה ומה חזר ממנה, לצפייה. */
@@ -190,7 +191,7 @@ function partsView(e) {
   if (!a.length) return '';
   return `<ul class="sp">${a.map(p => `<li><details><summary><b>${esc(p.zone || p.room)}</b>${p.zone ? `<small>${esc(p.room)}</small>` : ''}${mark(p.status)}</summary>
   <p class="mute">${[p.at && `ירד ב-<bdi>${esc(p.at)}</bdi>`, p.seen ? `התקבל ב-<bdi>${esc(p.seen)}</bdi>` : 'עוד לא אושרה קבלה', p.sent && `הוגש ב-<bdi>${esc(p.sent)}</bdi>`, p.rounds && `סבבי תיקון: ${esc(p.rounds)}`].filter(Boolean).join(', ')}</p>
-  ${p.reply || p.files ? `<div class="sent"><b>מה הזירה הגישה</b>${sentBody(p)}</div>` : ''}<p><b>מה ירד אליה: ${esc(p.name)}</b></p>${text(p.text)}</details></li>`).join('')}</ul>`;
+  ${p.reply || p.files ? `<div class="sent"><b>מה הזירה הגישה</b>${sentBody(p)}</div>` : ''}<p><b>מה ירד אליה: ${esc(p.name)}</b></p>${briefing(p.text)}</details></li>`).join('')}</ul>`;
 }
 
 function buttons(e) {
@@ -214,6 +215,7 @@ function detail(es) {
   ${r.status === S.ok && nx.length ? part('ההמשך', `${text(branchText(e))}<ul class="nx">${nx.map(row).join('')}</ul>`, 'hot') : ''}
   ${part('השפעה מאירועים קודמים', eff.map(p => `<p class="rich"><a href="${link(p)}">${esc(p.id)}</a> (${esc(p.run.branch)}): ${rich(branchText(p))}</p>`).join(''), 'hot')}
   ${part('החלוקה לזירות', partsView(e))}
+  ${intelView(e)}
   ${part('פירוט', text(e.v('פירוט')))}${part('משימה', text(e.v('משימה')))}${part('תוצר נדרש', text(e.v('תוצר נדרש')))}
   ${e.free ? '' : `<div class="staff"><p class="only">מכאן והלאה למנהלת בלבד. לא נשלח לחמ"ל.</p>
   ${part('המענה המצופה', text(e.v('מענה כולל')) + (answers(e).length ? `<dl>${answers(e).map(([n, t]) => `<dt>${esc(n)}</dt><dd>${rich(t)}</dd>`).join('')}</dl>` : ''))}
@@ -262,6 +264,25 @@ export const drillView = {
 };
 let shown = '', placed = '';
 
+// ---------- ידיעות ----------
+const intel = new Map();      // הידיעות של כל אירוע, כפי שהשרת קרא מהמסמך
+const FRESH = 60000;
+/** הידיעות של אירוע. נקרא שוב אחרי דקה, כדי שעריכה של המסמך תיראה בהורדה הבאה. */
+function loadIntel(e, force) {
+  const was = intel.get(e.id);
+  if (was && !force && (was.busy || Date.now() - was.at < FRESH)) return was.wait;
+  const x = { items: was?.items || null, busy: true, at: Date.now() };
+  intel.set(e.id, x);
+  return x.wait = call('war.intel', { id: e.id }).then(r => { x.items = r.items.map(i => brief(i.text).items[0]).filter(Boolean); }, err => { x.err = err.code === 'version' ? 'השרת עוד לא מעודכן לקריאת ידיעות.' : err.message; }).then(() => { x.busy = false; x.at = Date.now(); return x; });
+}
+function intelView(e) {
+  if (e.free) return '';
+  const x = intel.get(e.id);
+  if (!x || (!x.busy && !x.err && Date.now() - x.at > FRESH)) loadIntel(e).then(() => { if (V.id === e.id) render(); });
+  const y = intel.get(e.id);
+  return y.items?.length ? part('ידיעות', `<details><summary>${y.items.length === 1 ? 'ידיעה אחת' : y.items.length + ' ידיעות'}</summary>${intelList(y.items)}</details>`) : y.err ? part('ידיעות', `<p class="mute">הידיעות לא נטענו. ${esc(y.err)}</p>`) : '';
+}
+
 // ---------- חלון ההורדה ----------
 const RESET = { sent: '', rounds: '', branch: '', notes: '', by: '', seen: '', reply: '', files: '', plan: '', drop: '' };
 /** מזהה חדש לכל הורדה, כדי שמשימות של זירות מניסיון קודם לא יחזרו. */
@@ -269,35 +290,54 @@ const dropId = () => 'd' + Date.now().toString(36);
 
 function dropForm(e) {
   if (e.free) return freeForm(e);
-  const can = ready(), on = PARTS.slice(0, 3).map(p => p[0]).filter(c => e.v(c)), others = pool().filter(x => live(x.run.status)).length, eff = effects(e);
+  const can = ready(), base = PARTS.slice(0, 3).map(p => p[0]).filter(c => e.v(c)), others = pool().filter(x => live(x.run.status)).length, eff = effects(e);
   const warn = [e.content && e.content !== DONE && `סטטוס התוכן של האירוע הוא "${esc(e.content)}", ועוד לא "${DONE}".`, e.run.status === S.skip && 'האירוע מסומן "לא מתוכנן לרדת".', others > 1 && `כבר יש ${others} משימות אצל החמ"ל הגדודי.`].filter(Boolean);
   const d = open(`הורדה לחמ"ל הגדודי`, `<form id="dr"><p class="dn">${no(e)}<b>${esc(e.name)}</b></p>
   <p class="tnote">${RULE}</p>
   ${warn.length ? `<ul class="warn">${warn.map(w => `<li>${w}</li>`).join('')}</ul>` : ''}
   ${eff.length ? `<div class="fixbox"><b>השפעה מאירועים קודמים</b>${eff.map(p => `<p>${esc(p.id)}, ${esc(p.run.branch)}: ${esc(branchText(p))}</p>`).join('')}</div>` : ''}
-  <fieldset><legend>מה נכנס להודעה</legend><div class="chips" id="dr-p"></div></fieldset>
+  <fieldset><legend>הידיעות שיורדות</legend><div id="dr-i"></div></fieldset>
+  <fieldset><legend>מה עוד נכנס להודעה</legend><div class="chips" id="dr-p"></div></fieldset>
   <label for="dr-t">הנוסח שהחמ"ל יראה</label><textarea id="dr-t" rows="11" maxlength="5000" required${can ? '' : ' readonly'}></textarea>
   <p class="mute" id="dr-n"></p>
   <fieldset${can ? '' : ' hidden'}><legend>זמן להגשה</legend><div class="chips" id="dr-d"></div></fieldset>
   <div class="act"><button class="go">${icon('drop')}הורדה לחמ"ל</button><button type="button" data-act="close">ביטול</button></div></form>`, true);
   const x = $('#dr-t', d), box = $('#dr-p', d), note = $('#dr-n', d), when = pickDue($('#dr-d', d), lastDue());
-  let auto = x.value = compose(e.v, on);
+  const list = $('#dr-i', d), go = $('.go', d), off = new Set();
+  let items = [], state = null, on = [...base], auto = '';
+  const picked = () => items.filter(i => !off.has(i.id)), fill = () => { x.value = auto = compose(e.v, on, picked()); };
   const draw = () => {
-    const free = x.value === auto;
-    box.innerHTML = PARTS.filter(([c]) => e.v(c)).map(([c]) => `<button type="button" class="chip" data-p="${esc(c)}" aria-pressed="${on.includes(c)}"${free && can ? '' : ' disabled'}>${esc(c)}</button>`).join('') + (free ? '' : '<button type="button" class="txt" data-back>חזרה לנוסח מהגיליון</button>');
+    const free = x.value === auto, dis = free && can ? '' : ' disabled';
+    list.innerHTML = !state ? '<p class="mute">קורא את הידיעות מהמסמך</p>' : state.err ? `<p class="unseen">הידיעות לא נטענו. ${esc(state.err)} אפשר להוריד בלעדיהן. <button type="button" class="txt" data-again>ניסיון נוסף</button></p>` : !items.length ? '<p class="mute">במסמך הידיעות אין ידיעות לאירוע הזה. תרד רק המשימה.</p>' : `<ul class="pick-i">${items.map(i => `<li><label class="ck1"><input type="checkbox" data-it="${esc(i.id)}"${off.has(i.id) ? '' : ' checked'}${dis}><span>${title(i)}${meta(i)}</span></label></li>`).join('')}</ul>`;
+    go.disabled = !state;
+    box.innerHTML = PARTS.filter(([c]) => e.v(c)).map(([c]) => `<button type="button" class="chip" data-p="${esc(c)}" aria-pressed="${on.includes(c)}"${dis}>${esc(c)}</button>`).join('') + (free ? '' : '<button type="button" class="txt" data-back>חזרה לנוסח מהגיליון</button>');
     note.textContent = !can ? 'כדי לערוך את הנוסח ולקבוע זמן להגשה צריך קודם להכין את הגיליון.' : free ? 'המענה המצופה, הקריטריונים וההמשכים לא נשלחים.' : 'הנוסח נערך ידנית. השינוי נשמר רק בהורדה הזאת, והאירוע במאגר לא משתנה.';
   };
   box.onclick = ev => {
     const b = ev.target.closest('button');
     if (!b) return;
     if (b.dataset.p) { const i = on.indexOf(b.dataset.p); if (i < 0) on.push(b.dataset.p); else on.splice(i, 1); }
-    x.value = auto = compose(e.v, on); draw();
+    fill(); draw();
   };
-  x.oninput = draw; draw();
+  list.onchange = ev => { const id = ev.target.dataset.it; if (!id) return; if (ev.target.checked) off.delete(id); else off.add(id); fill(); draw(); $(`[data-it="${CSS.escape(id)}"]`, list)?.focus(); };
+  list.onclick = ev => { if (ev.target.closest('[data-again]')) pull(true); };
+  /** כשיש ידיעות הפירוט לא נשלח, כי הוא כבר מספר מה התמונה שהחמ"ל צריך לבנות מהן. */
+  const pull = force => {
+    state = null; draw();
+    loadIntel(e, force).then(s => {
+      if (!d.contains(x)) return;
+      const mine = x.value !== auto;
+      state = s; items = s.err ? [] : s.items; on = base.filter(c => !items.length || c !== 'פירוט');
+      if (!mine) fill();
+      draw();
+    });
+  };
+  fill(); x.oninput = draw; pull();
   $('#dr', d).onsubmit = ev => {
     ev.preventDefault();
     const cur = byId(e.id), body = x.value.trim();
     if (!body) return x.focus();
+    if (body.length > 5000) { toast(`הנוסח ארוך מדי: ${body.length} תווים, ואפשר עד 5000`, { bad: true }); return x.focus(); }
     if (!cur || live(cur.run.status)) { close(); return toast('האירוע כבר ירד בינתיים', { bad: true }); }
     close();
     setRun(cur, { ...RESET, status: S.down, at: clock(), text: body, due: when(), drop: dropId() }, `${e.id} ירד לחמ"ל הגדודי`);
@@ -308,7 +348,7 @@ function dropForm(e) {
 function freeForm(e) {
   if (!ready()) return toast('כדי לשלוח משימה חופשית צריך קודם להכין את הגיליון', { bad: true });
   const d = open('משימה חופשית לחמ"ל הגדודי', `<form id="fr"><label for="fr-n">כותרת</label><input id="fr-n" maxlength="120" required autocomplete="off" value="${esc(e?.name || '')}"${e ? ' readonly' : ''}>
-  <label for="fr-t">מה נדרש</label><textarea id="fr-t" rows="7" maxlength="4900" required>${esc((e?.run.text || '').replace(/^תרגיל, תרגיל, תרגיל\.\s*/, ''))}</textarea><p class="mute">"תרגיל, תרגיל, תרגיל" נוסף לבד בתחילת ההודעה.</p>
+  <label for="fr-t">מה נדרש</label><textarea id="fr-t" rows="7" maxlength="4900" required>${esc((e?.run.text || '').replace(/^תרגיל, תרגיל, תרגיל\.\s*/, ''))}</textarea><p class="mute">"תרגיל, תרגיל, תרגיל" נוסף לבד בתחילת ההודעה. שורה כמו "ידיעה 1 – כותרת" פותחת ידיעה, ושורה שמתחילה ב"משימה:" סוגרת את הידיעות.</p>
   <fieldset><legend>זמן להגשה</legend><div class="chips" id="fr-d"></div></fieldset>
   <div class="act"><button class="go">${icon('drop')}הורדה לחמ"ל</button><button type="button" data-act="close">ביטול</button></div></form>`, true), when = pickDue($('#fr-d', d), lastDue());
   $('#fr', d).onsubmit = ev => {
