@@ -7,9 +7,10 @@ import { schedule } from './schedule.js';
 import { tablesView, editing } from './tables.js';
 import { filesView } from './files.js';
 import { mapsView, roomView, roomName, forget } from './maps.js';
+import { liveView, forgetLive } from './live.js';
 import { ROOMS } from './config.js';
 
-const ROUTES = { '': [home, 'מבט על', 'home'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], maps: [mapsView, 'מפות', 'map'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
+const ROUTES = { '': [home, 'מבט על', 'home'], live: [liveView, 'תמונת מצב', 'live'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], maps: [mapsView, 'מפות', 'map'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
 /** חמ"ל שנכנס עם הסיסמה שלו רואה מסך אחד בלבד. גם השרת לא נותן לו יותר מזה. */
 const ROOM_ROUTES = { '': [roomView, 'מפה', 'map'] };
 const routes = () => session.room ? ROOM_ROUTES : ROUTES;
@@ -67,7 +68,7 @@ setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
 const known = id => ROOMS.some(r => r[0] === id) && id;
 function login(msg = '', tab) {
   tab = known(tab) || known(location.hash.match(/^#\/room\/(\w+)/)?.[1]) || known(LS.get('tab')) || 'hq';
-  inside = false; stop(); forget(); last = ''; session.password = ''; session.room = '';
+  inside = false; stop(); forget(); forgetLive(); last = ''; session.password = ''; session.room = '';
   document.body.classList.remove('room'); document.title = 'בוחן 3';
   status.state = 'idle';
   $('#top').hidden = true;
