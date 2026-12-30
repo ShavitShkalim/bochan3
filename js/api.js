@@ -48,11 +48,13 @@ function store(k, v) { base.set(k, v); rebuild(k); }
 /**
  * מה המסך צריך: טבלאות, אירועים וקבצים, או war עם שם החמ"ל כשמוצגת מפה.
  * tasks: גם המשימות של אותו חמ"ל. alert: להמשיך לסנכרן כשהלשונית ברקע, כדי שהתראה תגיע.
+ * טבלה היא [קובץ, לשונית], ואפשר להוסיף כל כמה אלפיות שנייה לקרוא אותה שוב.
  */
+const readAt = new Map();
 let want = () => ({ tables: [] }), timer = 0, running = null, lastWrite = 0, wait = 8000, stopped = true;
 export function watch(fn) { want = fn; }
 export function start() { stopped = false; }
-export function stop() { stopped = true; clearTimeout(timer); base.clear(); view = new Map(); pending.length = 0; status.errors = {}; }
+export function stop() { stopped = true; clearTimeout(timer); base.clear(); readAt.clear(); view = new Map(); pending.length = 0; status.errors = {}; }
 
 export function refresh(fresh = false) {
   clearTimeout(timer);
@@ -81,17 +83,19 @@ async function sync(fresh) {
       wait = w.tasks ? 8000 : 15000;
       return emit();
     }
-    const q = { tables: w.tables.map(([file, tab]) => ({ file, tab, h: h(key(file, tab)) })), fresh };
+    const due = w.tables.filter(([f, t, every]) => fresh || !every || !(t0 - readAt.get(key(f, t)) < every));
+    const q = { tables: due.map(([file, tab]) => ({ file, tab, h: h(key(file, tab)) })), fresh };
     if (w.events) q.events = { h: h('events') };
     if (w.files) q.files = { h: h('files') };
     const r = await call('sync', q);
     if (stopped) return;
     // תשובה שיצאה לפני שמירה אחרונה כבר לא עדכנית
     if (t0 < lastWrite || status.saving) { wait = 1500; return; }
-    w.tables.forEach(([f, t], i) => take(key(f, t), r.tables?.[i]));
+    due.forEach(([f, t], i) => { const k = key(f, t), v = r.tables?.[i]; take(k, v); if (v && !v.error) readAt.set(k, t0); });
     take('events', r.events); take('files', r.files);
     Object.assign(status, { state: 'ok', code: '', at: Date.now(), msg: '' });
-    wait = 8000;
+    // רשימת הקבצים הגיעה, ועכשיו המסך יודע שהוא צריך עוד טבלה: קוראים אותה מיד
+    wait = want().tables.some(([f, t]) => !base.has(key(f, t)) && !w.tables.some(x => x[0] === f && x[1] === t)) ? 50 : 8000;
   } catch (e) {
     Object.assign(status, { state: e.code === 'auth' ? 'auth' : 'error', code: e.code || '', msg: e.message });
     wait = Math.min(60000, wait * 2);

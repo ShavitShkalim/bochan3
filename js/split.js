@@ -21,7 +21,7 @@ const long = id => zone(id) ? `${zone(id)} (${company(id)})` : company(id);
 function line(p, r, look) {
   const w = p.status === S.wait, off = p.status === S.off || p.status === SHUT;
   const time = w ? `הוגש ${ago(p.sent)}` : live(p.status) ? [`ירד ${ago(p.at)}`, !p.seen && '<span class="unseen">עוד לא אושרה קבלה</span>', due(p.due)].filter(Boolean).join(', ') : p.status === GOT && p.sent ? `הוגש ב-<bdi>${esc(p.sent)}</bdi>` : '';
-  return `<li class="pt${off ? ' dim' : ''}"><div><p>${label(p.room)} ${mark(p.status)}</p><p class="mute">${p.name && p.name !== r.name ? `<span>${esc(p.name)}</span>` : ''}${time ? `<span>${time}</span>` : ''}</p></div>${look || p.tmp ? '' : `<button class="${w ? 'go' : ''}" data-act="part" data-id="${esc(p.id)}">${w ? 'בדיקה' : 'פתיחה'}</button>`}</li>`;
+  return `<li class="ptk${off ? ' dim' : ''}"><div><p>${label(p.room)} ${mark(p.status)}</p><p class="mute">${p.name && p.name !== r.name ? `<span>${esc(p.name)}</span>` : ''}${time ? `<span>${time}</span>` : ''}</p></div>${look || p.tmp ? '' : `<button class="${w ? 'go' : ''}" data-act="part" data-id="${esc(p.id)}">${w ? 'בדיקה' : 'פתיחה'}</button>`}</li>`;
 }
 /** החלוקה לזירות של אירוע אחד. look: בלי כפתורים. */
 export function parts(r, look) {
@@ -38,9 +38,10 @@ export function parts(r, look) {
 export const waiting = r => live(r.status) ? (r.parts || []).filter(p => p.status === S.wait).length : 0;
 
 // ---------- קטלוג ----------
-/** מפרק את האירוע לידיעות: כל משפט בפני עצמו. משימה ותוצר נדרש נשארים שלמים. */
+/** מפרק את האירוע לידיעות: כל סעיף ברשימה, ובטקסט רגיל כל משפט. משימה, תוצר נדרש ו"ידיעה 3: ..." נשארים שלמים. */
+const BULLET = /^(\d{1,2}[.)]|[-–•*])\s+/;
 export const pieces = text => String(text || '').replace(OPENING, '').split('\n').map(x => x.trim()).filter(Boolean)
-  .flatMap(x => /^[^\s:]+(\s[^\s:]+){0,2}: /.test(x) ? [x] : x.split(/(?<=[^\s.]{2}[.!?])\s+/));
+  .flatMap(x => BULLET.test(x) ? [x.replace(BULLET, '')] : /^[^\s:]+(\s[^\s:]+){0,2}: /.test(x) ? [x] : x.split(/(?<=[^\s.]{2}[.!?])\s+/));
 const compose = (list, want) => ['תרגיל, תרגיל, תרגיל.', list.join('\n'), want && 'תוצר נדרש: ' + want].filter(Boolean).join('\n\n');
 
 const plans = new Map();      // חלוקה שנסגרה באמצע נשמרת עד שהיא יורדת
