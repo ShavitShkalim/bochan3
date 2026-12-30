@@ -110,7 +110,9 @@ export const roles = () => { const own = rowsOf(sc('רשימות')).map(({ v }) 
 /** איפה הפלוגה של הזירה עכשיו, לפי היומן: בחמ"ל, או בחוץ בקרב מגע או בדיבייט. */
 function presence(zone, company, es) {
   const n = ms(now()), out = /קרב מגע|דיבייט/, on = e => !['בוטל', 'נדחה'].includes(e.mark);
-  const mine = es.filter(e => on(e) && out.test(e.name) && (plain(e.laneName) === plain('זירת ' + zone) || (company && plain(e.laneName) === plain(company))));
+  // השורה ביומן היא "זירת X", "זירת X (פלוגה א׳)" או רק הפלוגה
+  const lane = e => plain((e.laneName || '').replace(/\s*\(.*$/, ''));
+  const mine = es.filter(e => on(e) && out.test(e.name) && (lane(e) === plain('זירת ' + zone) || (company && lane(e) === plain(company))));
   const cur = mine.find(e => n >= e.from && n < e.to), next = mine.find(e => e.from > n && e.from - n <= 45 * MIN);
   return { out: cur, next: !cur && next };
 }
