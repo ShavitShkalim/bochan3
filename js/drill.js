@@ -12,6 +12,8 @@ const C = { id: 'מספר אירוע', name: 'שם אירוע', status: 'סטט�
 const EXTRA = [C.text, C.due, C.seen, C.reply];
 const PASS = 'עמדו', FAIL = 'לא עמדו', DONE = 'מאושר';
 
+const PICK = 'בחירה בזמן אמת', RULE = 'רק ק. בוחן מאשר הורדת אירוע.';
+
 const V = { view: 'pool', stage: '', id: '', q: '', arena: '', st: '', content: '' };
 try { Object.assign(V, JSON.parse(sessionStorage.getItem('drill') || '{}'), { id: '' }); } catch { /* אין */ }
 const keep = () => { try { sessionStorage.setItem('drill', JSON.stringify(V)); } catch { /* אין */ } };
@@ -202,7 +204,7 @@ function detail(es) {
 function guide(es) {
   const at = book.stages.findLast(s => es.some(e => e.stage === s && dropped(e))) || book.stages[0], i = book.stages.indexOf(at);
   const plan = s => es.filter(e => e.stage === s && e.run.status === S.plan), stage = plan(at).length ? at : book.stages.slice(i + 1).find(s => plan(s).length), next = stage ? plan(stage).slice(0, 3) : [];
-  return `<div class="gd">${next.length ? `<h2>הבא בתור, ${esc(stage)}</h2><ul class="nx">${next.map(row).join('')}</ul>` : '<h2>כל האירועים המתוכננים ירדו</h2>'}<p class="mute">האירועים הם מאגר לבחירה, ואפשר להוריד כל אחד מהם. לחיצה על אירוע פותחת את הפירוט, המענה המצופה וההמשכים.</p></div>`;
+  return `<div class="gd">${next.length ? `<h2>הבא בתור, ${esc(stage)}</h2><ul class="nx">${next.map(row).join('')}</ul>` : '<h2>כל האירועים המתוכננים ירדו</h2>'}<p class="tnote"><b>${RULE}</b> ירידת אירועים מסמנים רק בלשונית "${PICK}" שבקובץ המשאבים, ולא ידנית ב"${RUN}".</p><p class="mute">האירועים הם מאגר לבחירה, ואפשר להוריד כל אחד מהם. לחיצה על אירוע פותחת את הפירוט, המענה המצופה וההמשכים.</p></div>`;
 }
 
 // ---------- מה קרה ----------
@@ -253,6 +255,7 @@ function dropForm(e) {
   const can = ready(), on = PARTS.slice(0, 3).map(p => p[0]).filter(c => e.v(c)), others = pool().filter(x => live(x.run.status)).length, eff = effects(e);
   const warn = [e.content && e.content !== DONE && `סטטוס התוכן של האירוע הוא "${esc(e.content)}", ועוד לא "${DONE}".`, e.run.status === S.skip && 'האירוע מסומן "לא מתוכנן לרדת".', others > 1 && `כבר יש ${others} משימות אצל החמ"ל הגדודי.`].filter(Boolean);
   const d = open(`הורדה לחמ"ל הגדודי`, `<form id="dr"><p class="dn">${no(e)}<b>${esc(e.name)}</b></p>
+  <p class="tnote">${RULE}</p>
   ${warn.length ? `<ul class="warn">${warn.map(w => `<li>${w}</li>`).join('')}</ul>` : ''}
   ${eff.length ? `<div class="fixbox"><b>השפעה מאירועים קודמים</b>${eff.map(p => `<p>${esc(p.id)}, ${esc(p.run.branch)}: ${esc(branchText(p))}</p>`).join('')}</div>` : ''}
   <fieldset><legend>מה נכנס להודעה</legend><div class="chips" id="dr-p"></div></fieldset>
