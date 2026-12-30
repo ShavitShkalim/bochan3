@@ -1,10 +1,10 @@
 // מפות החמ"לים: מפה גדודית עם בחירת זירות, ומפה פלוגתית שגזורה לפי הזירה של הפלוגה.
-import { session, call, get, status, onChange, warKey, LS } from './api.js';
+import { session, flowOn, flowRooms, call, get, status, onChange, warKey, LS } from './api.js';
 import { $, $$, esc, icon, act, change, toast, open, loading } from './ui.js';
 import { ROOMS } from './config.js';
 import { createMap, tint, pale, bright } from './map.js';
 
-export const roomName = id => { const r = ROOMS.find(x => x[0] === id); return !r ? '' : r[0].length > 1 ? 'חמ"ל ' + r[1] : r[1]; };
+export const roomName = id => { const f = flowOn() && id !== 'hq' && flowRooms().find(x => x.id === id); if (f) return f.kind === 'co' ? 'ק. אג"ם ' + f.name : f.name; const r = ROOMS.find(x => x[0] === id); return !r ? '' : r[0].length > 1 ? 'חמ"ל ' + r[1] : r[1]; };
 let room = 'hq';
 
 /** המפה נבנית פעם אחת וחיה מחוץ לציור של המסך, כדי שרענון לא יאפס אותה. */
@@ -156,8 +156,12 @@ async function passwords() {
     f.onsubmit = async e => {
       e.preventDefault();
       const go = $('.go', f); go.disabled = true; go.textContent = 'שומר';
-      try { list = await call('war.password', { room: f.dataset.id, value: $('#pw-n', f).value.trim() }); edit = ''; paint(); toast('הסיסמה הוחלפה'); } catch (x) { go.disabled = false; go.textContent = 'שמירה'; toast(x.message, { bad: true }); }
+      try { const id = f.dataset.id, value = $('#pw-n', f).value.trim(), fresh = /\d$/.test(id) ? await call('flow.passwords', { set: id, value }) : await call('war.password', { room: id, value }); list = list.map(x => fresh.find(y => y.id === x.id) || x); edit = ''; paint(); toast('הסיסמה הוחלפה'); } catch (x) { go.disabled = false; go.textContent = 'שמירה'; toast(x.message, { bad: true }); }
     };
   };
-  try { list = await call('war.rooms'); paint(); } catch (e) { box.innerHTML = `<div class="empty"><b>הסיסמאות לא נטענו</b><p>${esc(e.code === 'version' ? 'צריך להוסיף את הקובץ War לפרויקט של Google Apps Script ולפרוס גרסה חדשה.' : e.message)}</p></div>`; }
+  // הסיסמאות של עשר הזירות נשמרות בקובץ Flow, ושל השאר בקובץ War
+  try {
+    const [a, b] = await Promise.all([call('war.rooms'), flowOn() ? call('flow.passwords') : []]), ar = id => b.filter(r => r.id[0] === id && id.length === 1);
+    list = a.flatMap(r => [r, ...ar(r.id)]); paint();
+  } catch (e) { box.innerHTML = `<div class="empty"><b>הסיסמאות לא נטענו</b><p>${esc(e.code === 'version' ? 'צריך להוסיף את הקובץ War לפרויקט של Google Apps Script ולפרוס גרסה חדשה.' : e.message)}</p></div>`; }
 }

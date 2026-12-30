@@ -1,5 +1,6 @@
 // תמונת המצב, חלק הנתונים: מה קורה בכל גזרה, איזה סד"כ יש בה, ואיפה כל דבר מאויש. בלי ציור.
-import { table, get, loaded, call, refresh, status, key, session } from './api.js';
+import { table, get, loaded, call, refresh, status, key, session, flowOn, flowRooms } from './api.js';
+import { flowRows } from './flow.js';
 import { now, ms, today } from './ui.js';
 import { tint } from './map.js';
 import { events, marksWant } from './schedule.js';
@@ -38,7 +39,7 @@ export function want() {
       ...(f ? [[f, RUN], ...(splits() ? [[f, SPLIT]] : []), [f, 'כל האירועים', 5 * MIN], [f, 'רשימות', 5 * MIN]] : []),
       // מי שעוד לא אמר מי הוא נשאל מיד, ובשביל זה צריך את רשימת השמות
       ...(session.who ? [] : [[...wants[1], 5 * MIN]])],
-    events: true, files: !loaded('files')
+    events: true, flow: flowOn(), files: !loaded('files')
   };
 }
 
@@ -106,6 +107,12 @@ export const postId = (zone, role) => [POST, zone, role].join('/');
  */
 function dropped(zoneOf) {
   const id0 = s => s.trim().replace(/^'/, ''), on = splits(), tasks = rowsOf(sc(SPLIT)).filter(({ v }) => v('סטטוס') !== 'בוטל').map(({ v }) => ({ event: id0(v('מספר אירוע')), drop: id0(v('מזהה הורדה')), zones: v('זירה') ? list(v('זירה')) : zoneOf(v('חמ"ל')), status: v('סטטוס'), seen: !!v('אישור קבלה'), due: v('להגשה עד') }));
+  // כשהאירוע ירד ישר לזירות, הפיקוד רואה אותו לפי ההודעות שהגיעו לזירות שלו
+  if (flowOn()) for (const r of flowRows()) {
+    if (!r.event || r.from !== 'hq' || r.kind === 'הקפצה' || r.status === 'בוטל') continue;
+    const to = flowRooms().find(x => x.id === r.to), co = to?.kind === 'ar' ? flowRooms().find(x => x.id === to.up) : to;
+    tasks.push({ event: r.event, drop: r.root.replace(/-\d+$/, ''), zones: co?.short ? [co.short] : [], status: { 'נשלח': 'ירד', 'דווח': GOT }[r.status] || 'ירד', seen: !!r.seen, due: r.due });
+  }
   const run = rowsOf(sc(RUN)), bank = new Map(rowsOf(sc('כל האירועים')).map(({ v }) => [v('מספר אירוע'), v]));
   return run.filter(({ v }) => !['', 'מתוכנן', 'בוטל', 'לא מתוכנן לרדת'].includes(v('סטטוס'))).map(({ v }) => {
     const b = bank.get(v('מספר אירוע')) || (() => ''), lead = b('זירה מובילה'), open = v('סטטוס') !== GREEN, plan = list(b('זירות מעורבות'));

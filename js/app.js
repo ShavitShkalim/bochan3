@@ -1,5 +1,5 @@
 // כניסה, ניווט וציור המסך.
-import { session, call, watch, start, stop, refresh, onChange, status, loaded, LS } from './api.js';
+import { session, flowOn, flowRooms, ping, call, watch, start, stop, refresh, onChange, status, loaded, LS } from './api.js';
 import { $, $$, esc, icon, act, open, close, toast, face, options, now, hm } from './ui.js';
 import { home } from './home.js';
 import { board, dragging, list, wants } from './board.js';
@@ -10,12 +10,14 @@ import { mapsView, roomView, roomName, forget } from './maps.js';
 import { drillView, quiet as quietStaff } from './drill.js';
 import { dutyView, quiet as quietDuty } from './duty.js';
 import { liveView, forgetLive } from './live.js';
+import { flowView, quietFlow, fullName } from './flow.js';
 import { ROOMS } from './config.js';
 
 const ROUTES = { '': [home, 'מבט על', 'home'], live: [liveView, 'תמונת מצב', 'live'], events: [drillView, 'אירועים', 'drop'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], maps: [mapsView, 'מפות', 'map'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
 /** חמ"ל שנכנס עם הסיסמה שלו רואה רק את המשימות ואת המפה שלו. גם השרת לא נותן לו יותר מזה. */
 const ROOM_ROUTES = { '': [dutyView, 'משימות', 'board'], map: [roomView, 'מפה', 'map'] };
-const routes = () => session.room ? ROOM_ROUTES : ROUTES;
+const FLOW_ROUTES = { '': [flowView, 'הודעות', 'board'], map: [roomView, 'מפה', 'map'] };
+const routes = () => session.room ? (flowOn() ? FLOW_ROUTES : ROOM_ROUTES) : ROUTES;
 const main = $('#main');
 let route = '', last = '', inside = false;
 
@@ -89,20 +91,23 @@ function onHash() {
 }
 addEventListener('hashchange', () => { close(); menu(false); onHash(); });
 // חמ"ל מקבל את המשימות בכל מסך, כדי שהתראה תגיע גם מעל המפה
-watch(() => { const w = view().want(); return session.room ? { ...w, tasks: true, alert: true } : w; });
+watch(() => { const w = view().want(); return !session.room ? w : flowOn() ? { ...w, flow: true, alert: true } : { ...w, tasks: true, alert: true }; });
 onChange(() => { if (status.state === 'auth') return login('הסיסמה הוחלפה. צריך להיכנס מחדש', session.room || 'hq'); render(); });
 setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
 
 // ---------- כניסה ----------
-const known = id => ROOMS.some(r => r[0] === id) && id;
+const all = () => flowOn() ? flowRooms().map(r => [r.id, r.name]) : ROOMS, known = id => all().some(r => r[0] === id) && id;
+/** כשהשרת מכיר כניסה לכל זירה: שורה לכל פיקוד, ובה ק. אג"ם ושתי הזירות. */
+const radio = (id, n, tab) => `<label><input type="radio" name="room" value="${id}"${id === tab ? ' checked' : ''}><span>${esc(n)}</span></label>`;
+const doors = tab => flowOn() ? flowRooms().filter(r => r.kind === 'hq' || r.kind === 'bn').map(r => radio(r.id, r.kind === 'bn' ? 'גדודי (מטכ"ל)' : r.name, tab)).join('') + flowRooms().filter(r => r.kind === 'co').map(c => `<b>${esc(fullName(c.id))}</b>${radio(c.id, 'ק. אג"ם', tab)}${flowRooms().filter(r => r.up === c.id).map(r => radio(r.id, r.short, tab)).join('')}`).join('') : ROOMS.map(([id, n]) => radio(id, n, tab)).join('');
 function login(msg = '', tab) {
   tab = known(tab) || known(location.hash.match(/^#\/room\/(\w+)/)?.[1]) || known(LS.get('tab')) || 'hq';
-  inside = false; stop(); forget(); forgetLive(); quietStaff(); quietDuty(); last = ''; session.password = ''; session.room = '';
+  inside = false; stop(); forget(); forgetLive(); quietStaff(); quietDuty(); quietFlow(); last = ''; session.password = ''; session.room = '';
   document.body.classList.remove('room'); document.title = 'בוחן 3';
   status.state = 'idle';
   menu(false); top.hidden = true;
   main.innerHTML = `<div class="login"><form id="lgn"><img src="img/logo.png" alt="גדוד אלון" width="120" height="120"><h1>בוחן 3</h1>
-  <fieldset class="rooms"><legend>לאיזה חמ"ל נכנסים?</legend>${ROOMS.map(([id, n]) => `<label><input type="radio" name="room" value="${id}"${id === tab ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</fieldset>
+  <fieldset class="rooms${flowOn() ? ' many' : ''}"><legend>לאיזה חמ"ל נכנסים?</legend>${doors(tab)}</fieldset>
   ${session.fixedUrl ? '' : `<label for="in-u">כתובת החיבור</label><input id="in-u" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(session.url)}" required>`}
   <label for="in-p" id="in-l"></label><input id="in-p" type="password" autocomplete="current-password" required>
   <p class="err" role="alert">${esc(msg)}</p><button class="go">כניסה</button></form></div>`;
@@ -119,11 +124,12 @@ function login(msg = '', tab) {
     }
     session.password = $('#in-p').value.trim(); b.disabled = true; b.textContent = 'בודק'; er.textContent = '';
     try {
-      await (id === 'hq' ? call('hello') : call('war.hello', { room: id }));
+      await (id === 'hq' ? call('hello') : call(flowOn() ? 'flow.hello' : 'war.hello', { room: id }));
       session.room = id === 'hq' ? '' : id; LS.set('tab', id); enter();
     } catch (x) { session.password = ''; b.disabled = false; b.textContent = 'כניסה'; er.textContent = x.message; }
   };
   $(session.fixedUrl || session.url ? '#in-p' : '#in-u').focus();
+  if (session.url) ping().then(diff => { if (diff && !inside && $('#lgn') && !$('#in-p').value && !$('.go', main).disabled) login(msg, tab); });
 }
 
 async function enter() {
@@ -131,6 +137,7 @@ async function enter() {
   document.body.classList.toggle('room', !!session.room);
   if (session.room && !Object.hasOwn(routes(), location.hash.replace(/^#\/?/, ''))) history.replaceState(null, '', '#/');
   start(); onHash();
+  ping().then(diff => { if (diff && inside) { last = ''; onHash(); } });
   if (!session.who && !session.room) who();
 }
 

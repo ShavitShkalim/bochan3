@@ -31,7 +31,20 @@ export async function call(action, body = {}, ms = 45000) {
 }
 
 export const key = (file, tab) => file + '|' + tab;
-export const warKey = room => 'war|' + room, TASKS = 'tasks';
+export const warKey = room => 'war|' + room, TASKS = 'tasks', FLOW = 'flow';
+
+// ---------- התעבורה: האם השרת מכיר כניסה לכל זירה, הודעות בין החמ"לים והקפצות ----------
+let rooms = null;
+try { rooms = JSON.parse(LS.get('flow') || 'null'); } catch { /* אין */ }
+/** כל החמ"לים כפי שהשרת מכיר אותם, או ריק כשהקובץ Flow עוד לא נפרס. אז האתר עובד בדיוק כמו קודם. */
+export const flowRooms = () => rooms || [];
+export const flowOn = () => !!rooms;
+/** מחזיר true אם התשובה שונה ממה שהיה ידוע. */
+export async function ping() {
+  const was = LS.get('flow');
+  try { rooms = (await call('flow.ping', {}, 20000)).rooms; LS.set('flow', JSON.stringify(rooms)); } catch (e) { if (e.code === 'auth' || e.code === 'version') { rooms = null; LS.set('flow', ''); } }
+  return LS.get('flow') !== was;
+}
 export const get = k => view.get(k)?.data;
 export const loaded = k => base.has(k);
 
@@ -58,7 +71,7 @@ export function stop() { stopped = true; clearTimeout(timer); base.clear(); read
 
 export function refresh(fresh = false) {
   clearTimeout(timer);
-  const missing = () => { const w = want(); return w.war ? !base.has(warKey(w.war)) || (w.tasks && !base.has(TASKS) && !status.errors[TASKS]) : w.tables.some(t => !base.has(key(...t))); };
+  const missing = () => { const w = want(); if (w.flow && !base.has(FLOW) && !status.errors[FLOW]) return true; return w.flow && session.room ? !!w.war && !base.has(warKey(w.war)) : w.war ? !base.has(warKey(w.war)) || (w.tasks && !base.has(TASKS) && !status.errors[TASKS]) : w.tables.some(t => !base.has(key(...t))); };
   if (running) return running.then(() => (fresh || missing() ? refresh(fresh) : undefined));
   running = sync(fresh).finally(() => {
     running = null;
@@ -72,6 +85,15 @@ async function sync(fresh) {
   const w = want(), t0 = Date.now(), h = k => base.get(k)?.h;
   const take = (k, v) => { if (v?.error) status.errors[k] = v.error; else if (v) { delete status.errors[k]; if (!v.same) store(k, { h: v.h, data: v.data }); } };
   try {
+    if (w.flow && session.room) {
+      const k = w.war && warKey(w.war), r = await call('flow.sync', { room: session.room, h: h(FLOW), ...(k && { map: { h: h(k) } }) });
+      if (stopped) return;
+      if (t0 < lastWrite || status.saving) { wait = 1500; return; }
+      take(FLOW, r); if (k) take(k, r.map);
+      Object.assign(status, { state: 'ok', code: '', at: Date.now(), msg: '' });
+      wait = 8000;
+      return emit();
+    }
     if (w.war) {
       const k = warKey(w.war), r = await call('war.sync', { room: w.war, h: h(k), ...(w.tasks && { tasks: { h: h(TASKS) } }) });
       if (stopped) return;
@@ -87,12 +109,12 @@ async function sync(fresh) {
     const q = { tables: due.map(([file, tab]) => ({ file, tab, h: h(key(file, tab)) })), fresh };
     if (w.events) q.events = { h: h('events') };
     if (w.files) q.files = { h: h('files') };
-    const r = await call('sync', q);
+    const [r, fl] = await Promise.all([call('sync', q), w.flow ? call('flow.sync', { room: 'hq', h: h(FLOW) }).catch(e => ({ error: e.message })) : null]);
     if (stopped) return;
     // תשובה שיצאה לפני שמירה אחרונה כבר לא עדכנית
     if (t0 < lastWrite || status.saving) { wait = 1500; return; }
     due.forEach(([f, t], i) => { const k = key(f, t), v = r.tables?.[i]; take(k, v); if (v && !v.error) readAt.set(k, t0); });
-    take('events', r.events); take('files', r.files);
+    take(FLOW, fl); take('events', r.events); take('files', r.files);
     Object.assign(status, { state: 'ok', code: '', at: Date.now(), msg: '' });
     // רשימת הקבצים הגיעה, ועכשיו המסך יודע שהוא צריך עוד טבלה: קוראים אותה מיד
     wait = want().tables.some(([f, t]) => !base.has(key(f, t)) && !w.tables.some(x => x[0] === f && x[1] === t)) ? 50 : 8000;
