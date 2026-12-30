@@ -37,8 +37,26 @@ export function render(force) {
   view().after?.(first);
 }
 
+// ---------- תפריט המסכים ----------
+const top = $('#top'), burger = $('#menu');
+/** פותח או סוגר את התפריט. לחמ"ל יחיד יש מסך אחד, ולכן אצלו הכפתור מוסתר. */
+function menu(on) {
+  if (!on && $('#nav').contains(document.activeElement)) burger.focus();
+  top.classList.toggle('open', on);
+  burger.setAttribute('aria-expanded', on);
+  burger.innerHTML = icon(on ? 'x' : 'menu');
+}
+menu(false);
+// לחיצה על הכפתור מחליפה מצב. כל לחיצה אחרת בראש הדף, על קישור או על הרקע הכהה, סוגרת
+top.onclick = e => menu(!!e.target.closest('#menu') && !top.classList.contains('open'));
+top.addEventListener('focusout', e => { if (e.relatedTarget && !top.contains(e.relatedTarget)) menu(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && top.classList.contains('open')) { menu(false); burger.focus(); } });
+
+let nav = '';
 function head() {
-  $('#nav').innerHTML = session.room ? `<b>${esc(roomName(session.room))}</b>` : Object.entries(ROUTES).map(([r, [, n, i]]) => `<a href="#/${r}"${r === route ? ' aria-current="page"' : ''}>${icon(i)}<span>${n}</span></a>`).join('');
+  const links = session.room ? `<b>${esc(roomName(session.room))}</b>` : Object.entries(ROUTES).map(([r, [, n, i]]) => `<a href="#/${r}"${r === route ? ' aria-current="page"' : ''}>${icon(i)}<span>${n}</span></a>`).join('');
+  // נכתב רק כשהשתנה, כדי שרענון הנתונים לא יאפס מיקוד בתוך תפריט פתוח
+  if (links !== nav) $('#nav').innerHTML = nav = links;
   const s = $('#sync'), at = status.at ? hm(now()) : '';
   s.className = status.saving ? 'busy' : status.state;
   const text = status.saving ? 'שומר' : status.state === 'error' ? status.msg : status.state === 'ok' ? 'מסונכרן' : 'מתחבר';
@@ -59,7 +77,7 @@ function onHash() {
   render(changed);
   refresh();
 }
-addEventListener('hashchange', () => { close(); onHash(); });
+addEventListener('hashchange', () => { close(); menu(false); onHash(); });
 watch(() => { const w = view().want(); return { ...w, tables: w.tables }; });
 onChange(() => { if (status.state === 'auth') return login('הסיסמה הוחלפה. צריך להיכנס מחדש', session.room || 'hq'); render(); });
 setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
@@ -71,7 +89,7 @@ function login(msg = '', tab) {
   inside = false; stop(); forget(); forgetLive(); last = ''; session.password = ''; session.room = '';
   document.body.classList.remove('room'); document.title = 'בוחן 3';
   status.state = 'idle';
-  $('#top').hidden = true;
+  menu(false); top.hidden = true;
   main.innerHTML = `<div class="login"><form id="lgn"><img src="icon.svg" alt="" width="64" height="64"><h1>בוחן 3</h1>
   <fieldset class="rooms"><legend>לאיזה חמ"ל נכנסים?</legend>${ROOMS.map(([id, n]) => `<label><input type="radio" name="room" value="${id}"${id === tab ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</fieldset>
   ${session.fixedUrl ? '' : `<label for="in-u">כתובת החיבור</label><input id="in-u" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(session.url)}" required>`}
@@ -98,7 +116,7 @@ function login(msg = '', tab) {
 }
 
 async function enter() {
-  inside = true; $('#top').hidden = false; route = '\u0001';
+  inside = true; top.hidden = false; route = '\u0001';
   document.body.classList.toggle('room', !!session.room);
   if (session.room && location.hash.length > 2) history.replaceState(null, '', '#/');
   start(); onHash();

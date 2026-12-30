@@ -8,7 +8,7 @@ const I = {
   home: '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>', board: '<path d="M4 4h4.5v16H4zM9.8 4h4.5v10H9.8zM15.5 4H20v13h-4.5z"/>',
   time: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>', table: '<path d="M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14"/>',
   files: '<path d="M3.5 6h6l2 2.5h9V19h-17z"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
-  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>', out: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+  menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>', search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>', out: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
   trash: '<path d="M5 7h14M9.5 7V4h5v3M7 7l1 13h8l1-13"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
   doc: '<path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/>', slides: '<path d="M3.5 5h17v12h-17zM9 21h6M12 17v4"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/>',
   sub: '<path d="M20 6.5 18.5 8 16 5.5M13 7H4M20 13.5 18.5 15 16 12.5M13 14h-2M6.5 12v8M2.5 16h8"/>',
