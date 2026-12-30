@@ -1,0 +1,66 @@
+// משותף למנהלת ולחמ"ל הגדודי: מצבי המשימה, שעונים, נוסח ההודעה והתראות.
+import { $$, esc, link, now, hm, span } from './ui.js';
+
+/** הסטטוסים כמו ברשימה שבגיליון, לפי סדר החיים של משימה. */
+export const S = { plan: 'מתוכנן', down: 'ירד', wait: 'ממתין לבדיקה', fix: 'חזר לתיקון', ok: 'אור ירוק', off: 'בוטל', skip: 'לא מתוכנן לרדת' };
+const KIND = Object.fromEntries(Object.entries(S).map(([k, v]) => [v, k]));
+export const kind = s => KIND[s] || 'plan';
+/** משימות שנמצאות עכשיו אצל החמ"ל הגדודי, או שמחכות למנהלת. */
+export const live = s => s === S.down || s === S.wait || s === S.fix;
+export const mark = (s, text) => `<span class="rs r-${kind(s)}">${esc(text || s)}</span>`;
+
+// ---------- שעות ----------
+// בגיליון נשמרת רק השעה, בלי תאריך. ההפרשים מחושבים כך שגם מעבר חצות יוצא נכון.
+const DAY = 1440, min = t => { const m = String(t).match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : NaN; };
+export const clock = (add = 0) => { const m = (min(hm(now())) + add + DAY) % DAY; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const since = t => { const m = (min(clock()) - min(t) + DAY) % DAY; return m > DAY - 60 ? 0 : m; };
+const until = t => (min(t) - min(clock()) + DAY * 1.5) % DAY - DAY / 2;
+export const isTime = t => !Number.isNaN(min(t));
+/** שעה עם מונה שמתעדכן לבד, בלי לצייר את המסך מחדש. */
+export const ago = t => isTime(t) ? `<span data-since="${esc(t)}"></span>` : '';
+export const due = t => isTime(t) ? `<span class="dl" data-until="${esc(t)}"></span>` : '';
+export function tick() {
+  $$('[data-since]').forEach(x => { const m = since(x.dataset.since), t = m < 1 ? 'עכשיו' : 'לפני ' + span(m); if (x.textContent !== t) x.textContent = t; });
+  $$('[data-until]').forEach(x => {
+    const m = until(x.dataset.until), t = m > 0 ? 'נותרו ' + span(m) : m === 0 ? 'הזמן נגמר' : 'באיחור של ' + span(-m);
+    if (x.textContent !== t) x.textContent = t;
+    x.classList.toggle('late', m <= 0); x.classList.toggle('soon', m > 0 && m <= 3);
+  });
+}
+setInterval(tick, 5000);
+
+// ---------- נוסח ----------
+/** העמודות שאפשר לשלוח, והכותרת של כל אחת בתוך ההודעה. */
+export const PARTS = [['פירוט', ''], ['משימה', 'משימה'], ['תוצר נדרש', 'תוצר נדרש'], ['זירות מעורבות', 'זירות מעורבות'], ['מיקום במפה', 'מיקום']];
+const LABEL = new RegExp(`^(${PARTS.map(p => p[1]).filter(Boolean).join('|')}):`, 'gm');
+/** הנוסח שהחמ"ל הגדודי מקבל. לפי חוקי התרגיל, כל הודעה נפתחת ב"תרגיל" שלוש פעמים. */
+export const compose = (v, on) => ['תרגיל, תרגיל, תרגיל.', ...PARTS.filter(([c]) => on.includes(c) && v(c)).map(([c, l]) => (l ? l + ': ' : '') + v(c))].join('\n\n');
+/** טקסט חופשי לתצוגה: שורות, כותרות מודגשות וקישורים. */
+export const rich = s => String(s ?? '').split(/(https:\/\/[^\s<>"']+)/).map((x, i) => i % 2 ? `<a href="${link(x)}" target="_blank" rel="noopener" dir="ltr">${esc(x)}</a>` : esc(x).replace(LABEL, '<b>$1:</b>')).join('');
+
+/** הדגשים נשמרים בתא אחד, סבב אחרי סבב. כאן הם חוזרים כרשימה, החדש ראשון. */
+export const rounds = s => String(s || '').split(/\n(?=סבב \d+ )/).filter(x => x.trim()).map(x => { const m = x.match(/^(סבב \d+ \(\d{1,2}:\d{2}\)):\s*([\s\S]*)$/); return m ? { head: m[1], text: m[2] } : { head: '', text: x }; }).reverse();
+export const addRound = (was, n, text) => (was ? was + '\n' : '') + `סבב ${n} (${clock()}): ${text}`;
+
+// ---------- התראות ----------
+let audio;
+// הדפדפן מרשה צליל רק אחרי לחיצה ראשונה בדף
+const wake = () => { try { audio ||= new AudioContext(); if (audio.state === 'suspended') audio.resume(); } catch { /* אין צליל */ } };
+['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, wake, { passive: true }));
+export function beep() {
+  if (audio?.state !== 'running') return;
+  [[660, 0], [880, .18]].forEach(([f, at]) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+    o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.25, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .3);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .32);
+  });
+}
+/** מספר בכותרת הלשונית, כדי שיראו אותו גם כשהאתר ברקע. */
+export const badge = n => { const w = (n ? `(${n}) ` : '') + document.title.replace(/^\(\d+\) /, ''); if (document.title !== w) document.title = w; };
+/** מחזיר רק את מה שעוד לא הופיע מאז הכניסה. בקריאה הראשונה אין חדשים. */
+export function fresh() {
+  let seen = null;
+  const f = ids => { const was = seen; seen = new Set([...(was || []), ...ids]); return was ? ids.filter(x => !was.has(x)) : []; };
+  f.reset = () => { seen = null; };
+  return f;
+}

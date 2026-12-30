@@ -31,7 +31,7 @@ export async function call(action, body = {}) {
 }
 
 export const key = (file, tab) => file + '|' + tab;
-export const warKey = room => 'war|' + room;
+export const warKey = room => 'war|' + room, TASKS = 'tasks';
 export const get = k => view.get(k)?.data;
 export const loaded = k => base.has(k);
 
@@ -45,7 +45,10 @@ function rebuild(k) {
 }
 function store(k, v) { base.set(k, v); rebuild(k); }
 
-/** מה המסך צריך: טבלאות, אירועים וקבצים, או war עם שם החמ"ל כשמוצגת מפה. */
+/**
+ * מה המסך צריך: טבלאות, אירועים וקבצים, או war עם שם החמ"ל כשמוצגת מפה.
+ * tasks: גם המשימות של החמ"ל הגדודי. alert: להמשיך לסנכרן כשהלשונית ברקע, כדי שהתראה תגיע.
+ */
 let want = () => ({ tables: [] }), timer = 0, running = null, lastWrite = 0, wait = 8000, stopped = true;
 export function watch(fn) { want = fn; }
 export function start() { stopped = false; }
@@ -53,25 +56,29 @@ export function stop() { stopped = true; clearTimeout(timer); base.clear(); view
 
 export function refresh(fresh = false) {
   clearTimeout(timer);
-  const missing = () => { const w = want(); return w.war ? !base.has(warKey(w.war)) : w.tables.some(t => !base.has(key(...t))); };
+  const missing = () => { const w = want(); return w.war ? !base.has(warKey(w.war)) || (w.tasks && !base.has(TASKS) && !status.errors[TASKS]) : w.tables.some(t => !base.has(key(...t))); };
   if (running) return running.then(() => (fresh || missing() ? refresh(fresh) : undefined));
   running = sync(fresh).finally(() => {
     running = null;
     clearTimeout(timer);
-    if (!stopped && !document.hidden) timer = setTimeout(refresh, wait);
+    if (!stopped && (!document.hidden || want().alert)) timer = setTimeout(refresh, wait);
   });
   return running;
 }
 
 async function sync(fresh) {
   const w = want(), t0 = Date.now(), h = k => base.get(k)?.h;
+  const take = (k, v) => { if (v?.error) status.errors[k] = v.error; else if (v) { delete status.errors[k]; if (!v.same) store(k, { h: v.h, data: v.data }); } };
   try {
     if (w.war) {
-      const k = warKey(w.war), r = await call('war.sync', { room: w.war, h: h(k) });
+      const k = warKey(w.war), r = await call('war.sync', { room: w.war, h: h(k), ...(w.tasks && { tasks: { h: h(TASKS) } }) });
       if (stopped) return;
+      if (t0 < lastWrite || status.saving) { wait = 1500; return; }
       if (!r.same) store(k, { h: r.h, data: r.data });
+      // שרת שעוד אין בו את הקובץ Drill מחזיר את המפה בלבד
+      if (w.tasks) take(TASKS, r.tasks || { error: 'version' });
       Object.assign(status, { state: 'ok', code: '', at: Date.now(), msg: '' });
-      wait = 15000;
+      wait = w.tasks ? 8000 : 15000;
       return emit();
     }
     const q = { tables: w.tables.map(([file, tab]) => ({ file, tab, h: h(key(file, tab)) })), fresh };
@@ -81,7 +88,6 @@ async function sync(fresh) {
     if (stopped) return;
     // תשובה שיצאה לפני שמירה אחרונה כבר לא עדכנית
     if (t0 < lastWrite || status.saving) { wait = 1500; return; }
-    const take = (k, v) => { if (v?.error) status.errors[k] = v.error; else if (v) { delete status.errors[k]; if (!v.same) store(k, { h: v.h, data: v.data }); } };
     w.tables.forEach(([f, t], i) => take(key(f, t), r.tables?.[i]));
     take('events', r.events); take('files', r.files);
     Object.assign(status, { state: 'ok', code: '', at: Date.now(), msg: '' });
