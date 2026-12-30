@@ -18,11 +18,11 @@ export const status = { state: 'idle', code: '', at: 0, msg: '', saving: 0, erro
 export const onChange = fn => subs.add(fn);
 const emit = () => subs.forEach(f => f());
 
-export async function call(action, body = {}) {
+export async function call(action, body = {}, ms = 45000) {
   let res;
   try {
     // text/plain: כך הדפדפן שולח בלי בקשת preflight, שהשרת של Google לא עונה עליה
-    res = await fetch(session.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, action, password: session.password, who: session.who }), signal: AbortSignal.timeout(45000) });
+    res = await fetch(session.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, action, password: session.password, who: session.who }), signal: AbortSignal.timeout(ms) });
   } catch { throw Object.assign(new Error('אין חיבור לשרת'), { code: 'net' }); }
   let out;
   try { out = await res.json(); } catch { throw Object.assign(new Error('השרת החזיר תשובה לא צפויה'), { code: 'net' }); }

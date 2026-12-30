@@ -11,6 +11,7 @@ const I = {
   menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>', search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>', out: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
   trash: '<path d="M5 7h14M9.5 7V4h5v3M7 7l1 13h8l1-13"/>', link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
   doc: '<path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6"/>', slides: '<path d="M3.5 5h17v12h-17zM9 21h6M12 17v4"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/>',
+  clip: '<path d="m20 11.5-8.3 8.3a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/>',
   sub: '<path d="M20 6.5 18.5 8 16 5.5M13 7H4M20 13.5 18.5 15 16 12.5M13 14h-2M6.5 12v8M2.5 16h8"/>',
   map: '<path d="m3.5 6.5 5.5-2 6 2.5 5.5-2v13l-5.5 2-6-2.5-5.5 2zM9 4.5v13M15 7v13"/>', layers: '<path d="m12 4 8.5 4.5L12 13 3.5 8.5zM4 12.5l8 4.2 8-4.2M4 16.3l8 4.2 8-4.2"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3M13.5 9.5l2 2"/>', copy: '<path d="M9 9h11v11H9zM5 15H4V4h11v1"/>', full: '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>', target: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/>', minus: '<path d="M5 12h14"/>',
