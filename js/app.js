@@ -36,9 +36,9 @@ export function render(force) {
   view().after?.(first);
 }
 
-// ---------- תפריט המסכים בטלפון ----------
+// ---------- תפריט המסכים ----------
 const top = $('#top'), burger = $('#menu');
-/** פותח או סוגר את התפריט. במסך רחב הקישורים תמיד גלויים בראש הדף, והכפתור מוסתר. */
+/** פותח או סוגר את התפריט. לחמ"ל יחיד יש מסך אחד, ולכן אצלו הכפתור מוסתר. */
 function menu(on) {
   if (!on && $('#nav').contains(document.activeElement)) burger.focus();
   top.classList.toggle('open', on);
