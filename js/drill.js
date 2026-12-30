@@ -3,11 +3,11 @@
 import { table, get, loaded, call, refresh, key, status, session, onChange, LS } from './api.js';
 import { $, $$, esc, icon, act, change, toast, save, open, close, twice, options, empty, loading } from './ui.js';
 import { S, live, kind, mark, clock, ago, due, isTime, tick, compose, PARTS, rich, rounds, addRound, fileCell, fileList, beep, badge, fresh, pickDue, lastDue } from './drop.js';
-import { brief, briefing, intelList, meta, title } from './intel.js';
+import { brief, briefing, intelList, intelText, meta, title } from './intel.js';
 import { duty, ROOM } from './duty.js';
 import { render, go } from './app.js';
 
-const SHEET = 'application/vnd.google-apps.spreadsheet', BOOK = /ניהול התרחיש/, STAGE = /^\d+\s/, RUN = 'מהלך הבוחן', SPLIT = 'משימות לזירות', FREE = 'חופשיות';
+const SHEET = 'application/vnd.google-apps.spreadsheet', BOOK = /ניהול התרחיש/, STAGE = /^\d+\s/, RUN = 'מהלך הבוחן', INTEL = 'ידיעות', SPLIT = 'משימות לזירות', FREE = 'חופשיות';
 const C = { id: 'מספר אירוע', name: 'שם אירוע', status: 'סטטוס', at: 'שעת הורדה', sent: 'שעת הגשה', took: "זמן מענה (דק')", rounds: 'סבבי תיקון', branch: 'המשך שנבחר', notes: 'דגשים שנמסרו', by: 'בודק', text: 'נוסח לחמ"ל', due: 'להגשה עד', seen: 'אישור קבלה', reply: 'תוצר שהוגש', files: 'קבצים שהוגשו', plan: 'האירוע כפי שתוכנן', drop: 'מזהה הורדה' };
 /** עמודות שהשרת מוסיף ל"מהלך הבוחן". בלעדיהן אפשר לנהל מצבים, אבל לא לשלוח נוסח או מועד הגשה. */
 const EXTRA = [C.text, C.due, C.seen, C.reply];
@@ -265,15 +265,23 @@ export const drillView = {
 let shown = '', placed = '';
 
 // ---------- ידיעות ----------
-const intel = new Map();      // הידיעות של כל אירוע, כפי שהשרת קרא מהמסמך
+const intel = new Map();      // הידיעות של כל אירוע, לפי הלשונית "ידיעות"
 const FRESH = 60000;
-/** הידיעות של אירוע. נקרא שוב אחרי דקה, כדי שעריכה של המסמך תיראה בהורדה הבאה. */
+/** הלשונית "ידיעות" היא המקום היחיד שעורכים בו ידיעות. "מקור ברפרנס" הוא לסגל בלבד, ולא נכנס לנוסח. */
+async function readIntel() {
+  const t = (await call('sync', { tables: [{ file: book.id, tab: INTEL }] })).tables[0], b = t.data?.blocks[0], at = n => b.cols.findIndex(c => c.name === n);
+  if (!b) throw new Error(t.error || `הלשונית "${INTEL}" ריקה.`);
+  const gone = [C.id, 'מספר ידיעה', 'כותרת', 'נוסח'].find(n => at(n) < 0);
+  if (gone) throw new Error(`בלשונית "${INTEL}" חסרה העמודה "${gone}".`);
+  return b.rows.map(r => { const v = n => clean(r.v[at(n)]); return { event: v(C.id), text: v('מספר ידיעה') && intelText(v) }; }).filter(i => i.text);
+}
+/** הידיעות של אירוע. נקרא שוב אחרי דקה, כדי שעריכה של הגיליון תיראה בהורדה הבאה. */
 function loadIntel(e, force) {
   const was = intel.get(e.id);
   if (was && !force && (was.busy || Date.now() - was.at < FRESH)) return was.wait;
   const x = { items: was?.items || null, busy: true, at: Date.now() };
   intel.set(e.id, x);
-  return x.wait = call('war.intel', { id: e.id }).then(r => { x.items = r.items.map(i => brief(i.text).items[0]).filter(Boolean); }, err => { x.err = err.code === 'version' ? 'השרת עוד לא מעודכן לקריאת ידיעות.' : err.message; }).then(() => { x.busy = false; x.at = Date.now(); return x; });
+  return x.wait = readIntel().then(all => { x.items = all.filter(i => i.event === e.id).map(i => brief(i.text).items[0]).filter(Boolean); }).catch(err => { x.err = err.message; }).then(() => { x.busy = false; x.at = Date.now(); return x; });
 }
 function intelView(e) {
   if (e.free) return '';
@@ -308,7 +316,7 @@ function dropForm(e) {
   const picked = () => items.filter(i => !off.has(i.id)), fill = () => { x.value = auto = compose(e.v, on, picked()); };
   const draw = () => {
     const free = x.value === auto, dis = free && can ? '' : ' disabled';
-    list.innerHTML = !state ? '<p class="mute">קורא את הידיעות מהמסמך</p>' : state.err ? `<p class="unseen">הידיעות לא נטענו. ${esc(state.err)} אפשר להוריד בלעדיהן. <button type="button" class="txt" data-again>ניסיון נוסף</button></p>` : !items.length ? '<p class="mute">במסמך הידיעות אין ידיעות לאירוע הזה. תרד רק המשימה.</p>' : `<ul class="pick-i">${items.map(i => `<li><label class="ck1"><input type="checkbox" data-it="${esc(i.id)}"${off.has(i.id) ? '' : ' checked'}${dis}><span>${title(i)}${meta(i)}</span></label></li>`).join('')}</ul>`;
+    list.innerHTML = !state ? '<p class="mute">קורא את הידיעות מהגיליון</p>' : state.err ? `<p class="unseen">הידיעות לא נטענו. ${esc(state.err)} אפשר להוריד בלעדיהן. <button type="button" class="txt" data-again>ניסיון נוסף</button></p>` : !items.length ? '<p class="mute">בלשונית "ידיעות" אין ידיעות לאירוע הזה. תרד רק המשימה.</p>' : `<ul class="pick-i">${items.map(i => `<li><label class="ck1"><input type="checkbox" data-it="${esc(i.id)}"${off.has(i.id) ? '' : ' checked'}${dis}><span>${title(i)}${meta(i)}</span></label></li>`).join('')}</ul>`;
     go.disabled = !state;
     box.innerHTML = PARTS.filter(([c]) => e.v(c)).map(([c]) => `<button type="button" class="chip" data-p="${esc(c)}" aria-pressed="${on.includes(c)}"${dis}>${esc(c)}</button>`).join('') + (free ? '' : '<button type="button" class="txt" data-back>חזרה לנוסח מהגיליון</button>');
     note.textContent = !can ? 'כדי לערוך את הנוסח ולקבוע זמן להגשה צריך קודם להכין את הגיליון.' : free ? 'המענה המצופה, הקריטריונים וההמשכים לא נשלחים.' : 'הנוסח נערך ידנית. השינוי נשמר רק בהורדה הזאת, והאירוע במאגר לא משתנה.';

@@ -5,6 +5,17 @@ import { OPENING, rich } from './drop.js';
 
 const HEAD = /^ידיעה\s+(\S*\d)\s*(?:[–—:-]\s*(.*))?$/;
 
+/** הנוסח של ידיעה אחת מתוך השורה שלה בגיליון. v מחזירה תא לפי שם העמודה. */
+export function intelText(v) {
+  const from = [v('מכלול'), v('מקור')].filter(Boolean).join(' – '), min = v('דקה באירוע'), place = v('מיקום').replace(/\.$/, ''), at = v('נ"צ');
+  return [
+    `ידיעה ${v('מספר ידיעה')}${v('כותרת') && ' – ' + v('כותרת')}`,
+    [v('סוג ידיעה'), from, v('זירת הידיעה') && 'זירה: ' + v('זירת הידיעה'), min && `+${min} דק'`].filter(Boolean).join(' | '),
+    v('נוסח'), v('הערות') && 'הערות:\n' + v('הערות'),
+    [place && `מיקום: ${place}.`, at && `נ"צ: ${at}`].filter(Boolean).join(' '), v('מהימנות') && 'מהימנות: ' + v('מהימנות')
+  ].filter(Boolean).join('\n');
+}
+
 /** items: הידיעות, task ו-want: המשימה והתוצר הנדרש, rest: כל השאר, כלומר רקע שאינו ידיעה. */
 export function brief(text) {
   const out = { items: [], task: '', want: '', rest: '' };
