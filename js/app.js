@@ -7,23 +7,32 @@ import { schedule } from './schedule.js';
 import { tablesView, editing } from './tables.js';
 import { filesView } from './files.js';
 import { mapsView, roomView, roomName, forget } from './maps.js';
+import { drillView, quiet as quietStaff } from './drill.js';
+import { dutyView, ROOM as DUTY, quiet as quietDuty } from './duty.js';
 import { liveView, forgetLive } from './live.js';
 import { ROOMS } from './config.js';
 
-const ROUTES = { '': [home, 'מבט על', 'home'], live: [liveView, 'תמונת מצב', 'live'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], maps: [mapsView, 'מפות', 'map'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
-/** חמ"ל שנכנס עם הסיסמה שלו רואה מסך אחד בלבד. גם השרת לא נותן לו יותר מזה. */
-const ROOM_ROUTES = { '': [roomView, 'מפה', 'map'] };
-const routes = () => session.room ? ROOM_ROUTES : ROUTES;
+const ROUTES = { '': [home, 'מבט על', 'home'], live: [liveView, 'תמונת מצב', 'live'], events: [drillView, 'אירועים', 'drop'], tasks: [board, 'משימות', 'board'], schedule: [schedule, 'לו"ז', 'time'], maps: [mapsView, 'מפות', 'map'], tables: [tablesView, 'טבלאות', 'table'], files: [filesView, 'קבצים', 'files'] };
+/** חמ"ל שנכנס עם הסיסמה שלו רואה רק את המפה שלו, והחמ"ל הגדודי גם את המשימות שלו. גם השרת לא נותן להם יותר מזה. */
+const ROOM_ROUTES = { '': [roomView, 'מפה', 'map'] }, DUTY_ROUTES = { '': [dutyView, 'משימות', 'board'], map: [roomView, 'מפה', 'map'] };
+const routes = () => !session.room ? ROUTES : session.room === DUTY ? DUTY_ROUTES : ROOM_ROUTES;
 const main = $('#main');
 let route = '', last = '', inside = false;
 
 export const go = h => { if (location.hash === h) onHash(); else location.hash = h; };
 const view = () => routes()[route][0];
 
+// עדכון שמגיע באמצע לחיצה מחליף את הכפתור שמתחת לאצבע, והלחיצה הולכת לאיבוד. לכן מחכים לסופה
+let pressed = -1e9, owed = 0;
+document.addEventListener('pointerdown', () => { pressed = performance.now(); }, true);
+document.addEventListener('click', () => { pressed = -1e9; }, true);
+
 /** מצייר רק אם משהו השתנה, ושומר על מיקוד, על טקסט שעוד לא נשלח ועל מיקום הגלילה. */
 export function render(force) {
   if (!inside) return;
   head();
+  clearTimeout(owed);
+  if (performance.now() - pressed < 700) { owed = setTimeout(render, 200, force); return; }
   const a = document.activeElement;
   if (dragging || editing || (force !== true && a?.tagName === 'SELECT' && main.contains(a))) return;
   const html = view().html();
@@ -39,7 +48,7 @@ export function render(force) {
 
 // ---------- תפריט המסכים ----------
 const top = $('#top'), burger = $('#menu');
-/** פותח או סוגר את התפריט. לחמ"ל יחיד יש מסך אחד, ולכן אצלו הכפתור מוסתר. */
+/** פותח או סוגר את התפריט. לחמ"ל יש מסך אחד או שניים, והם תמיד גלויים בראש הדף. לכן אצלו הכפתור מוסתר. */
 function menu(on) {
   if (!on && $('#nav').contains(document.activeElement)) burger.focus();
   top.classList.toggle('open', on);
@@ -54,7 +63,8 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && top.classList.conta
 
 let nav = '';
 function head() {
-  const links = session.room ? `<b>${esc(roomName(session.room))}</b>` : Object.entries(ROUTES).map(([r, [, n, i]]) => `<a href="#/${r}"${r === route ? ' aria-current="page"' : ''}>${icon(i)}<span>${n}</span></a>`).join('');
+  const tabs = Object.entries(routes());
+  const links = (session.room ? `<b>${esc(roomName(session.room))}</b>` : '') + (tabs.length > 1 ? tabs.map(([r, [, n, i]]) => `<a href="#/${r}"${r === route ? ' aria-current="page"' : ''}>${icon(i)}<span>${n}</span></a>`).join('') : '');
   // נכתב רק כשהשתנה, כדי שרענון הנתונים לא יאפס מיקוד בתוך תפריט פתוח
   if (links !== nav) $('#nav').innerHTML = nav = links;
   const s = $('#sync'), at = status.at ? hm(now()) : '';
@@ -78,7 +88,8 @@ function onHash() {
   refresh();
 }
 addEventListener('hashchange', () => { close(); menu(false); onHash(); });
-watch(() => { const w = view().want(); return { ...w, tables: w.tables }; });
+// החמ"ל הגדודי מקבל את המשימות בכל מסך, כדי שהתראה תגיע גם מעל המפה
+watch(() => { const w = view().want(); return session.room === DUTY ? { ...w, tasks: true, alert: true } : w; });
 onChange(() => { if (status.state === 'auth') return login('הסיסמה הוחלפה. צריך להיכנס מחדש', session.room || 'hq'); render(); });
 setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
 
@@ -86,7 +97,7 @@ setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
 const known = id => ROOMS.some(r => r[0] === id) && id;
 function login(msg = '', tab) {
   tab = known(tab) || known(location.hash.match(/^#\/room\/(\w+)/)?.[1]) || known(LS.get('tab')) || 'hq';
-  inside = false; stop(); forget(); forgetLive(); last = ''; session.password = ''; session.room = '';
+  inside = false; stop(); forget(); forgetLive(); quietStaff(); quietDuty(); last = ''; session.password = ''; session.room = '';
   document.body.classList.remove('room'); document.title = 'בוחן 3';
   status.state = 'idle';
   menu(false); top.hidden = true;
@@ -118,7 +129,7 @@ function login(msg = '', tab) {
 async function enter() {
   inside = true; top.hidden = false; route = '\u0001';
   document.body.classList.toggle('room', !!session.room);
-  if (session.room && location.hash.length > 2) history.replaceState(null, '', '#/');
+  if (session.room && !Object.hasOwn(routes(), location.hash.replace(/^#\/?/, ''))) history.replaceState(null, '', '#/');
   start(); onHash();
   if (!session.who && !session.room) who();
 }

@@ -20,7 +20,7 @@ const I = {
   shield: '<path d="M12 3.5 5 6v6c0 4 3 7 7 8.5 4-1.5 7-4.5 7-8.5V6z"/>', eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>', rocket: '<path d="M12 3c3 2.5 4 6 4 9.5V16H8v-3.5C8 9 9 5.5 12 3zM8 12l-3 4v2l3-1M16 12l3 4v2l-3-1M12 16v5"/>',
   wrench: '<path d="M20 7.5a5 5 0 0 1-6.7 5L7 19a2.1 2.1 0 0 1-3-3l6.5-6.3a5 5 0 0 1 6.2-6.2L13.5 6.7l.5 3 3 .5z"/>', cross: '<path d="M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z"/>', truck: '<path d="M2.5 6h11v10h-11zM13.5 9.5h4.3l3.2 3.3V16h-7.5"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>', radio: '<path d="M12 21V10M8.8 13a4.5 4.5 0 1 1 6.4 0M6 15.8a8.5 8.5 0 1 1 12 0"/>', dots: '<path d="M6 12v.01M12 12v.01M18 12v.01"/>',
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8M12 16.6v.01"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  up: '<path d="m7 14 5-5 5 5"/>', down: '<path d="m7 10 5 5 5-5"/>', sync: '<path d="M19 8a8 8 0 0 0-14-1M5 3v4h4M5 16a8 8 0 0 0 14 1M19 21v-4h-4"/>'
+  drop: '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5M4 15v5h16v-5"/>', up: '<path d="m7 14 5-5 5 5"/>', down: '<path d="m7 10 5 5 5-5"/>', sync: '<path d="M19 8a8 8 0 0 0-14-1M5 3v4h4M5 16a8 8 0 0 0 14 1M19 21v-4h-4"/>'
 };
 export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;
 
@@ -68,6 +68,8 @@ export function toast(msg, o) {
   if (o.undo) $('button', t).onclick = () => { t.className = ''; o.undo(); };
   clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, o.bad || o.undo ? 8000 : 3000);
 }
+/** פעולה חדשה מסלקת את ההודעה הקודמת, כדי ש"ביטול הפעולה" לא יבטל את הפעולה הלא נכונה. */
+toast.clear = () => { $('#toast').className = ''; };
 /** מריץ שמירה ומראה הודעה אם נכשלה. */
 export const save = (p, msg, o) => p.then(r => { if (msg) toast(msg, o); return r; }, e => { toast(e.message, { bad: true }); });
 

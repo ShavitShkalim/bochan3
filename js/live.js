@@ -45,10 +45,10 @@ function meter(have, need, label, none = 'בלי מצבה') {
 const NEXT = ['לטיפול', 'סגירה', 'פתיחה מחדש'];
 const tag = i => `<span class="tg n${INC.indexOf(i.status)}">${i.status}</span>`;
 /** הכפתור אומר מה יקרה בלחיצה. המצב הנוכחי כתוב בשורה עצמה. */
-const nextBtn = i => { const n = NEXT[INC.indexOf(i.status)]; return `<button class="nx" data-act="lv-next" data-id="${esc(i.id)}" aria-label="${n}: ${esc(i.text)}"${i.id ? '' : ' disabled'}>${n}</button>`; };
-const editBtn = (a, id, name) => `<button class="ic ed" data-act="${a}" data-id="${esc(id)}" aria-label="עריכה: ${esc(name)}" title="עריכה"${id ? '' : ' disabled'}>${icon('edit')}</button>`;
+const nextBtn = i => { const n = NEXT[INC.indexOf(i.status)]; return `<button class="nxt" data-act="lv-next" data-id="${esc(i.id)}" aria-label="${n}: ${esc(i.text)}"${i.id ? '' : ' disabled'}>${n}</button>`; };
+const editBtn = (a, id, name) => `<button class="ic pen" data-act="${a}" data-id="${esc(id)}" aria-label="עריכה: ${esc(name)}" title="עריכה"${id ? '' : ' disabled'}>${icon('edit')}</button>`;
 const incText = (i, full) => `<button class="ttl" data-act="lv-inc" data-id="${esc(i.id)}"${i.id ? '' : ' disabled'}>${i.urgent ? '<em>דחוף</em> ' : ''}${esc(i.text)}<small>${tag(i)} ${small([i.start && ago(i.start), i.place, i.owner && 'מטפל: ' + i.owner, full && i.by && 'עדכון: ' + i.by])}</small></button>`;
-const incRow = (i, full) => `<li class="inc${i.urgent && i.status !== CLOSED ? ' hot' : ''}${i.status === CLOSED ? ' done' : ''}${fresh('i|' + i.id)}">${icon('alert')}${incText(i, full)}${full ? nextBtn(i) + editBtn('lv-inc', i.id, i.text) : ''}</li>`;
+const incRow = (i, full) => `<li class="inc${i.urgent && i.status !== CLOSED ? ' urg' : ''}${i.status === CLOSED ? ' done' : ''}${fresh('i|' + i.id)}">${icon('alert')}${incText(i, full)}${full ? nextBtn(i) + editBtn('lv-inc', i.id, i.text) : ''}</li>`;
 const forceRow = (f, full) => `<li class="frc${f.status === FORCE[4] ? ' off' : ''}${fresh('f|' + f.id)}"><span class="fk" title="${esc(f.kind)}">${kindIcon(f.kind)}</span><button class="ttl" data-act="lv-force" data-id="${esc(f.id)}"${f.id ? '' : ' disabled'}>${esc(f.name)}<small>${small([f.place || (f.point ? 'מסומן במפה' : 'בלי מיקום'), f.status, full && f.boss && 'אחראי: ' + f.boss, full && f.notes])}</small></button>${meter(f.have, f.need)}${full ? editBtn('lv-force', f.id, f.name) : ''}</li>`;
 const more = (n, id) => n > 0 ? `<a class="more" href="${esc(hrefOf(id))}">עוד ${n}</a>` : '';
 
@@ -77,15 +77,15 @@ function row(s) {
   <td data-h="סד&quot;כ">${fs.length ? `<ul>${fs.slice(0, 3).map(f => forceRow(f)).join('')}</ul>${more(fs.length - 3, s.id)}` : '<span class="mute">לא הוזן</span>'}</td>
   <td class="do">${stateBtn(s)}</td></tr>`;
 }
-const overview = p => `<table class="ov"><thead><tr><th scope="col">גזרה ומצב</th><th scope="col">מה קורה</th><th scope="col">אירועים פתוחים</th><th scope="col">סד"כ ואיפה הוא</th><td></td></tr></thead>${p.zones.map(z => `<tbody style="--z:${esc(z.color)}"><tr class="oz"><th colspan="5" scope="rowgroup"><div class="lzh"><i></i><h2><a href="${esc(href(z.name))}">זירת ${esc(z.name)}</a></h2>${crew(z)}</div>${out(z)}${z.drops.length ? `<p class="odr"><span>מהתרחיש</span>${z.drops.slice(0, 3).map(d => `<span><b>${esc(d.id)}</b> ${esc(d.name)}</span>`).join('')}${more(z.drops.length - 3, z.name)}</p>` : ''}</th></tr>${z.sectors.map(row).join('')}</tbody>`).join('')}</table>`;
+const overview = p => `<table class="ov"><thead><tr><th scope="col">גזרה ומצב</th><th scope="col">מה קורה</th><th scope="col">אירועים פתוחים</th><th scope="col">סד"כ ואיפה הוא</th><td></td></tr></thead>${p.zones.map(z => `<tbody style="--z:${esc(z.color)}"><tr class="oz"><th colspan="5" scope="rowgroup"><div class="lzh"><i></i><h2><a href="${esc(href(z.name))}">זירת ${esc(z.name)}</a></h2>${crew(z)}</div>${out(z)}${z.drops.length ? `<p class="odr"><span>מהתרחיש</span>${z.drops.slice(0, 3).map(d => `<a href="${esc(runLink(d.id))}"><b>${esc(d.id)}</b> ${esc(d.name)}</a>`).join('')}${more(z.drops.length - 3, z.name)}</p>` : ''}</th></tr>${z.sectors.map(row).join('')}</tbody>`).join('')}</table>`;
 
 /** מה מחכה לטיפול. בכל שורה כתוב מה קרה, ולידה כפתור אחד שמטפל בזה. */
 function tasks(p) {
   const all = todo(p), max = 6, names = l => `<span class="nms">${l.map(s => `<button data-act="lv-state" data-id="${esc(s.id)}">${esc(s.full.replace(/^זירת /, ''))}</button>`).join('')}</span>`, at = i => p.sectors.find(s => s.id === idOf(i.zone, i.part))?.full || 'זירת ' + i.zone;
   const li = (cls, ic, body, btn = '') => `<li class="${cls}">${icon(ic)}<div>${body}</div>${btn}</li>`;
   const draw = {
-    inc: ({ x }) => li(x.urgent ? 'hot' : '', 'alert', `<button class="ttl" data-act="lv-inc" data-id="${esc(x.id)}"${x.id ? '' : ' disabled'}>${x.urgent ? '<em>דחוף</em> ' : ''}${esc(x.text)}</button><small>${small([at(x), x.place, x.start && ago(x.start), x.owner ? 'מטפל: ' + x.owner : 'אף אחד עוד לא מטפל'])}</small>`, nextBtn(x)),
-    drop: ({ x }) => li('', 'doc', `<p><b>${esc(x.id)}</b> ${esc(x.name)} ממתין לבדיקה</p><small>${small([x.lead && 'מובילה: זירת ' + x.lead, x.at && 'ירד ' + ago(x.at)])}</small>`, `<a class="btn nx" href="${esc(runLink())}">למהלך הבוחן</a>`),
+    inc: ({ x }) => li(x.urgent ? 'urg' : '', 'alert', `<button class="ttl" data-act="lv-inc" data-id="${esc(x.id)}"${x.id ? '' : ' disabled'}>${x.urgent ? '<em>דחוף</em> ' : ''}${esc(x.text)}</button><small>${small([at(x), x.place, x.start && ago(x.start), x.owner ? 'מטפל: ' + x.owner : 'אף אחד עוד לא מטפל'])}</small>`, nextBtn(x)),
+    drop: ({ x }) => li('', 'doc', `<p><b>${esc(x.id)}</b> ${esc(x.name)} ממתין לבדיקה</p><small>${small([x.lead && 'מובילה: זירת ' + x.lead, x.at && 'ירד ' + ago(x.at)])}</small>`, `<a class="btn" href="${esc(runLink(x.id))}">לבדיקה</a>`),
     behind: ({ x }) => li('', 'edit', `<p>${esc(x.full)}: התרחיש כבר בשלב ${LEVELS[x.auto]}, והגזרה מסומנת ${LEVELS[x.level]}</p><small>נקבע ידנית ${ago(x.textAt)}</small>`, stateBtn(x)),
     post: ({ l }) => li('', 'people', `<p>חמ"ל ${esc(l[0].zone)}: אין אף אחד ב${esc(l.map(x => x.name).join(', '))}</p>`, l.length === 1 ? `<button data-act="lv-post" data-id="${esc(l[0].id)}">עדכון איוש</button>` : `<a class="btn" href="${esc(href(l[0].zone))}">עדכון איוש</a>`),
     old: ({ l }) => li('', 'time', `<p>${l.length === 1 ? 'גזרה אחת לא עודכנה' : l.length + ' גזרות לא עודכנו'} זמן מה. מה המצב בהן עכשיו?</p>${names(l)}`),
@@ -105,9 +105,9 @@ function crew(z) {
 }
 
 /** האירועים שהתרחיש הוריד לזירה והטיפול בהם עוד לא נגמר, איפה הפלוגה, ומה דווח ליומן של המנהלת. */
-const out = z => z.out ? `<p class="out">${icon('time')}<span>הפלוגה עכשיו ב${esc(z.out.name)}, עד <bdi>${hm(z.out.end)}</bdi></span></p>` : z.next ? `<p class="out soon">${icon('time')}<span>בשעה <bdi>${hm(z.next.start)}</bdi> הפלוגה יוצאת ל${esc(z.next.name)}, בעוד ${span((z.next.from - ms(now())) / 6e4)}</span></p>` : '';
+const out = z => z.out ? `<p class="out">${icon('time')}<span>הפלוגה עכשיו ב${esc(z.out.name)}, עד <bdi>${hm(z.out.end)}</bdi></span></p>` : z.next ? `<p class="out ahead">${icon('time')}<span>בשעה <bdi>${hm(z.next.start)}</bdi> הפלוגה יוצאת ל${esc(z.next.name)}, בעוד ${span((z.next.from - ms(now())) / 6e4)}</span></p>` : '';
 function around(z) {
-  const drops = z.drops.map(d => `<li><b>${esc(d.id)}</b><span>${esc(d.name)}<small>${small([d.at && 'ירד ' + ago(d.at), d.place, d.status !== 'ירד' && d.status, d.lead === z.name && 'הזירה מובילה'])}</small></span></li>`).join('');
+  const drops = z.drops.map(d => `<li><b>${esc(d.id)}</b><span>${V.wall ? esc(d.name) : `<a href="${esc(runLink(d.id))}">${esc(d.name)}</a>`}<small>${small([d.at && 'ירד ' + ago(d.at), d.place, d.status !== 'ירד' && d.status, d.lead === z.name && 'הזירה מובילה'])}</small></span></li>`).join('');
   return out(z) + (drops ? `<div class="drp"><h3>מהתרחיש</h3><ul>${drops}</ul></div>` : '') + (z.reports.length && !V.wall ? `<div class="drp adm"><h3>ביומן המנהלת</h3><ul>${z.reports.slice(-3).reverse().map(r => `<li><span>${esc(r.text)}<small>${small([r.kind, r.at && ago(r.at)])}</small></span></li>`).join('')}</ul></div>` : '');
 }
 function zone(z) {
@@ -122,7 +122,7 @@ function tiles(p) {
   const box = (cls, name, big, sub) => `<div class="tile ${cls}"><h2>${name}</h2>${big}${sub ? `<p>${sub}</p>` : ''}</div>`;
   const num = (a, b) => `<p class="big"><b>${a}</b>${b != null ? ` מתוך ${b}` : ''}</p>`;
   return `<div class="tiles">${box('lvls', 'מצב הגזרות', `<ul>${n.map((c, l) => `<li class="l${l}${c ? '' : ' zero'}">${bars(l)}<b>${c}</b> ${LEVELS[l]}</li>`).join('')}</ul>`)}
-  ${box(hot ? 'hot' : '', 'אירועים פתוחים', num(p.open.length), hot ? (hot === 1 ? 'אחד מהם דחוף' : `${hot} דחופים`) : 'אין דחופים')}
+  ${box(hot ? 'urg' : '', 'אירועים פתוחים', num(p.open.length), hot ? (hot === 1 ? 'אחד מהם דחוף' : `${hot} דחופים`) : 'אין דחופים')}
   ${box('', 'סד"כ בשטח', p.man.need ? num(p.man.have, p.man.need) : num(p.forces.length || 0), p.forces.length ? [p.man.need ? `${p.forces.length === 1 ? 'כוח אחד' : p.forces.length + ' כוחות'}` : 'כוחות, בלי תקן', p.man.blank && `${p.man.blank} בלי מצבה`].filter(Boolean).join(', ') : 'עוד לא הוזנו כוחות')}
   ${box('', 'איוש החמ"לים', hq.need ? num(hq.have, hq.need) : num('0'), hq.need ? [...new Set(p.posts.filter(x => x.have === 0).map(x => `${x.name} ב${x.zone}`))].slice(0, 2).map(x => 'ריק: ' + esc(x)).join(', ') || 'אין תפקיד ריק' : 'עוד לא דווח')}
   ${!V.wall ? '' : box(p.stale.length ? 'warn' : '', 'מחכות לעדכון', num(p.stale.length, p.sectors.length), p.stale.length ? p.stale.slice(0, 3).map(s => `<a href="${esc(hrefOf(s.id))}">${esc(s.part || s.zone)}</a>`).join(', ') + (p.stale.length > 3 ? ` ועוד ${p.stale.length - 3}` : '') : p.sectors.some(s => s.at) ? 'הכול עדכני' : 'עוד לא עודכנה אף גזרה')}</div>`;
@@ -142,7 +142,7 @@ const help = () => open('איך עובדים עם תמונת המצב', `<dl cla
   <dt>דורש טיפול</dt><dd>הרשימה בראש המסך אומרת מה מחכה לכם, מהדחוף לפחות דחוף. הכפתור בכל שורה הוא הפעולה שצריך לעשות, וכשהיא נעשתה השורה יורדת.</dd>
   <dt>עדכון מצב</dt><dd>קובעים לגזרה מצב וכותבים במשפט מה קורה בה. בלי קביעה שלכם, המצב עולה לבד לפי אירועי התרחיש שירדו לזירה.</dd>
   <dd class="lvk">${LEVELS.map((_, l) => chip(l)).join('')}</dd>
-  <dt>דיווח אירוע</dt><dd>משהו שקרה בגזרה בתוך התרחיש. "לטיפול" אומר שמישהו עליו, ו"סגירה" מורידה אותו מהמסך. תקלה בבוחן עצמו רושמים ביומן האירועים שבמסך "מבט על".</dd>
+  <dt>דיווח אירוע</dt><dd>משהו שקרה בגזרה בתוך התרחיש. "לטיפול" אומר שמישהו עליו, ו"סגירה" מורידה אותו מהמסך. אירועי התרחיש עצמם מנוהלים במסך "אירועים", ותקלה בבוחן רושמים ביומן שבמסך "מבט על".</dd>
   <dt>הוספת כוח</dt><dd>מי נמצא איפה, וכמה אנשים יש מתוך כמה שצריך. אפשר לכתוב שם של יישוב או לסמן נקודה על המפה.</dd>
   <dt>איוש החמ"ל</dt><dd>נכנסים לזירה בלשוניות למעלה, ומעדכנים כל תפקיד בפלוס ובמינוס.</dd>
   <dt>טעיתם?</dt><dd>אחרי סגירת אירוע או מחיקה מופיע בתחתית המסך "ביטול הפעולה". כל שינוי מגיע לשאר המנהלת תוך כמה שניות.</dd></dl><div class="act"><button class="go" data-act="close">סגירה</button></div>`);
@@ -167,7 +167,7 @@ function screen() {
   const s = z && V.part != null ? z.sectors.find(x => x.part === V.part) : z?.sectors.length === 1 ? z.sectors[0] : null, at = s?.id || '';
   const bad = V.wall ? [] : broken(), recent = V.wall ? [] : feed(p, 8, V.zone), tabs = [['', 'כל הזירות', !V.zone && !V.table, href()], ...p.zones.map(x => [x.name, x.name, V.zone === x.name, href(x.name), x.level, x.sectors.some(y => y.open.some(i => i.urgent))]), ...(V.wall ? [] : [[TABLE, 'טבלת סד"כ', V.table, '#/live/' + TABLE]])];
   const title = s ? s.full : z ? 'זירת ' + z.name : 'תמונת מצב';
-  return `<div class="lv${V.wall ? ' wall' : ''}"><div class="ph"><div><h1>${esc(title)}</h1><p>${p.hasStage ? `<span class="stg">התרחיש בשלב ${LEVELS[p.stage]}</span>` : p.waiting ? '<span>קורא את התרחיש</span>' : p.scenario ? '<span class="stg">התרחיש עוד לא התחיל</span>' : ''}${clock(p) ? `<span>${esc(clock(p))}</span>` : ''}</p></div>
+  return `<div class="lv${V.wall ? ' wall' : ''}"><div class="ph"><div><h1>${esc(title)}</h1><p>${p.hasStage ? `<span class="phase">התרחיש בשלב ${LEVELS[p.stage]}</span>` : p.waiting ? '<span>קורא את התרחיש</span>' : p.scenario ? '<span class="phase">התרחיש עוד לא התחיל</span>' : ''}${clock(p) ? `<span>${esc(clock(p))}</span>` : ''}</p></div>
   <div class="act">${V.wall ? `<time>${hm(now())}</time><button class="ic" data-act="lv-wall" aria-label="יציאה מההקרנה" title="יציאה מההקרנה">${icon('x')}</button>` : `<button class="go" data-act="lv-new-inc" data-id="${esc(at)}">${icon('alert')}דיווח אירוע</button><button data-act="lv-new-force" data-id="${esc(at)}">${icon('plus')}הוספת כוח</button><button class="tv" data-act="lv-wall" title="תצוגה נקייה למסך גדול">${icon('screen')}הקרנה</button><button class="hp" data-act="lv-help" title="עזרה">${icon('help')}<span>עזרה</span></button>`}</div></div>
   ${bad.map(([t, c]) => `<p class="tnote err">בלשונית "${esc(t)}" חסרות העמודות: ${esc(c.join(', '))}. מה שנרשם בהן לא יישמר עד שיוחזרו.</p>`).join('')}
   <nav class="seg lvn" aria-label="זירות" data-keep="lvn">${tabs.map(([id, n, on, u, l, hot]) => `<a href="${esc(u)}"${on ? ' aria-current="page"' : ''}>${l == null ? '' : `<span class="l${l}">${bars(l)}</span>`}${esc(n)}${hot ? '<i class="hotdot" title="יש אירוע דחוף"></i>' : ''}</a>`).join('')}</nav>

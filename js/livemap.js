@@ -70,8 +70,8 @@ function marks() {
   });
   groups.forEach((g, key) => {
     const show = g.all.length > 3 ? g.all.slice(0, 1) : g.all, hot = g.all.some(([x]) => x.urgent);
-    const html = `<div class="pins${hot ? ' hot' : ''}">${show.map(([x, k]) => k === 'inc'
-      ? `<button class="p-inc${x.urgent ? ' hot' : ''}" data-act="lv-inc" data-id="${esc(x.id)}" title="${esc(x.text)}" aria-label="אירוע: ${esc(x.text)}">${icon('alert')}</button>`
+    const html = `<div class="pins${hot ? ' urg' : ''}">${show.map(([x, k]) => k === 'inc'
+      ? `<button class="p-inc${x.urgent ? ' urg' : ''}" data-act="lv-inc" data-id="${esc(x.id)}" title="${esc(x.text)}" aria-label="אירוע: ${esc(x.text)}">${icon('alert')}</button>`
       : `<button class="p-force${x.status === 'לא כשיר' ? ' off' : ''}" data-act="lv-force" data-id="${esc(x.id)}" title="${esc([x.name, x.have != null && (x.need != null ? x.have + ' מתוך ' + x.need : x.have), x.status].filter(Boolean).join(', '))}" aria-label="כוח: ${esc(x.name)}">${kindIcon(x.kind)}</button>`).join('')}${show.length < g.all.length ? `<button class="p-more" data-act="lm-spot" data-key="${key}" aria-label="כל מה שנמצא כאן">+${g.all.length - show.length}</button>` : ''}${names && g.all.length === 1 ? `<span>${esc(g.all[0][0].name || g.all[0][0].text)}</span>` : ''}</div>`;
     list.push({ id: 'g' + key, at: g.at, html, z: hot ? 2000 : 1000 });
   });

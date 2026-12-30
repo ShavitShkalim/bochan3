@@ -25,8 +25,8 @@ const ZONES = ['data', 'זירות במפה'], ROOMS = ['data', 'חמ"לים'], 
 /** קובץ ניהול התרחיש מזוהה לפי שמו בתיקייה. אם יש כמה, החדש ביותר. */
 export const scenario = () => (get('files') || []).filter(f => f.type === SHEET && /ניהול התרחיש/.test(f.name)).sort((a, b) => b.at - a.at)[0]?.id;
 const RUN = 'מהלך הבוחן', CHECK = 'ממתין לבדיקה';
-/** הקישור לטבלה שבה מעדכנים את הסטטוס של אירועי התרחיש. */
-export const runLink = () => `#/tables/${encodeURIComponent(scenario() || '')}/${encodeURIComponent(RUN)}`;
+/** הקישור לאירוע תרחיש במסך "אירועים", שם מורידים ובודקים אותו. */
+export const runLink = id => '#/events/' + encodeURIComponent(id);
 const sc = name => { const f = scenario(); return f && table(f, name); };
 
 export function want() {
