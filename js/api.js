@@ -33,11 +33,13 @@ export async function call(action, body = {}, ms = 45000) {
 export const key = (file, tab) => file + '|' + tab;
 export const warKey = room => 'war|' + room, TASKS = 'tasks', FLOW = 'flow';
 
-// ---------- התעבורה: האם השרת מכיר כניסה לכל זירה, הודעות בין החמ"לים והקפצות ----------
+// ---------- התעבורה: האם השרת מכיר הודעות בין החמ"לים והקפצות ----------
 let rooms = null;
 try { rooms = JSON.parse(LS.get('flow') || 'null'); } catch { /* אין */ }
-/** כל החמ"לים כפי שהשרת מכיר אותם, או ריק כשהקובץ Flow עוד לא נפרס. אז האתר עובד בדיוק כמו קודם. */
-export const flowRooms = () => rooms || [];
+/** החמ"לים: מנהלת, גדודי, וחמ"ל אחד לכל פיקוד. ריק כשהקובץ Flow עוד לא נפרס, ואז האתר עובד בדיוק כמו קודם. */
+export const flowRooms = () => (rooms || []).filter(r => r.kind !== 'ar');
+/** הזירות. השרת מכיר אותן כחמ"לים, אבל באתר הן רק השם שעל הידיעה: שתיהן עובדות מהחמ"ל של הפיקוד (up). */
+export const zonesOf = id => (rooms || []).filter(r => r.kind === 'ar' && (!id || r.up === id));
 export const flowOn = () => !!rooms;
 /** מחזיר true אם התשובה שונה ממה שהיה ידוע. */
 export async function ping() {

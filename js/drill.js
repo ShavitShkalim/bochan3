@@ -202,7 +202,7 @@ function buttons(e) {
   if (live(s)) more.push(btn(e, 'e-off', 'ביטול המשימה', 'txt'));
   if (s === S.plan) more.push(btn(e, 'e-skip', 'לא יורד', 'txt'));
   if (s === S.ok || s === S.off) more.push(btn(e, 'e-back', 'איפוס והחזרה למאגר', 'txt'));
-  const main = live(s) ? btn(e, 'e-check', 'בדיקת התוצר', 'go') : s === S.ok || s === S.off ? '' : btn(e, 'e-drop', flowOn() ? 'הורדה לזירות' : 'הורדה לחמ"ל הגדודי', 'go', 'drop');
+  const main = live(s) ? btn(e, 'e-check', 'בדיקת התוצר', 'go') : s === S.ok || s === S.off ? '' : btn(e, 'e-drop', flowOn() ? 'הורדה לפיקודים' : 'הורדה לחמ"ל הגדודי', 'go', 'drop');
   return `<div class="act eb">${main}${more.join('')}<span class="end act">${e.free ? '' : btn(e, 'e-edit', 'עריכת האירוע')}${e.run.row ? btn(e, 'e-run', 'תיקון המהלך', 'txt') : ''}</span></div>`;
 }
 
@@ -307,7 +307,7 @@ function dropForm(e) {
   if (flowOn()) return dropToArenas({
     e, warn: warn.map(w => w.replace('משימות אצל החמ"ל הגדודי', 'אירועים פתוחים')), effects: eff.length ? `<div class="fixbox"><b>השפעה מאירועים קודמים</b>${eff.map(p => `<p>${esc(p.id)}, ${esc(p.run.branch)}: ${esc(branchText(p))}</p>`).join('')}</div>` : '',
     load: force => loadIntel(e, force), jolts: joltList(table(book.id, JOLTS)), key: dropId,
-    done: o => { const cur = byId(e.id); if (cur && can) setRun(cur, { ...RESET, status: S.down, at: clock(), ...o }, `${e.id} ירד לזירות`, false); else if (cur) setRun(cur, { status: S.down, at: clock() }, '', false); }
+    done: o => { const cur = byId(e.id); if (cur && can) setRun(cur, { ...RESET, status: S.down, at: clock(), ...o }, `${e.id} ירד לפיקודים`, false); else if (cur) setRun(cur, { status: S.down, at: clock() }, '', false); }
   });
   const d = open(`הורדה לחמ"ל הגדודי`, `<form id="dr"><p class="dn">${no(e)}<b>${esc(e.name)}</b></p>
   <p class="tnote">${RULE}</p>

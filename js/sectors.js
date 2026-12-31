@@ -107,11 +107,11 @@ export const postId = (zone, role) => [POST, zone, role].join('/');
  */
 function dropped(zoneOf) {
   const id0 = s => s.trim().replace(/^'/, ''), on = splits(), tasks = rowsOf(sc(SPLIT)).filter(({ v }) => v('סטטוס') !== 'בוטל').map(({ v }) => ({ event: id0(v('מספר אירוע')), drop: id0(v('מזהה הורדה')), zones: v('זירה') ? list(v('זירה')) : zoneOf(v('חמ"ל')), status: v('סטטוס'), seen: !!v('אישור קבלה'), due: v('להגשה עד') }));
-  // כשהאירוע ירד ישר לזירות, הפיקוד רואה אותו לפי ההודעות שהגיעו לזירות שלו
+  // כשהאירוע ירד ישר לפיקודים, רואים אותו לפי ההודעות שהגיעו אליהם
   if (flowOn()) for (const r of flowRows()) {
     if (!r.event || r.from !== 'hq' || r.kind === 'הקפצה' || r.status === 'בוטל') continue;
-    const to = flowRooms().find(x => x.id === r.to), co = to?.kind === 'ar' ? flowRooms().find(x => x.id === to.up) : to;
-    tasks.push({ event: r.event, drop: r.root.replace(/-\d+$/, ''), zones: co?.short ? [co.short] : [], status: { 'נשלח': 'ירד', 'דווח': GOT }[r.status] || 'ירד', seen: !!r.seen, due: r.due });
+    const to = flowRooms().find(x => x.id === r.to);
+    tasks.push({ event: r.event, drop: r.root.replace(/-\d+$/, ''), zones: to?.short ? [to.short] : [], status: { 'נשלח': 'ירד', 'דווח': GOT }[r.status] || 'ירד', seen: !!r.seen, due: r.due });
   }
   const run = rowsOf(sc(RUN)), bank = new Map(rowsOf(sc('כל האירועים')).map(({ v }) => [v('מספר אירוע'), v]));
   return run.filter(({ v }) => !['', 'מתוכנן', 'בוטל', 'לא מתוכנן לרדת'].includes(v('סטטוס'))).map(({ v }) => {

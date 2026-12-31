@@ -10,8 +10,9 @@ dialog .tog{margin-bottom:8px}.tgt{margin-inline-start:30px}.tgt summary{padding
 .jl li{display:flex;align-items:start;justify-content:space-between;gap:10px 20px;padding:12px 0;border-bottom:1px solid var(--line)}.jl li>div:first-child{flex:1}.jl b{font-size:17px;font-weight:500}.jl small{display:block}.jl .act{flex:none}.jl .rich+.only{margin-top:14px}
 .dkb{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:-6px 0 18px;padding:9px 16px;border-radius:var(--r);background:#111;color:#fff}.dkb span{flex:1;color:#cfcfcf}.dkb button{background:#fff;color:#111;border-color:#fff}
 
-/* כניסה לכל זירה */
-.login form:has(.many){width:min(560px,100%)}.login .rooms.many{grid-template-columns:repeat(6,1fr)}.login .rooms.many label,.login .rooms.many label:nth-of-type(n){grid-column:span 2}.login .rooms.many label:nth-of-type(-n+2){grid-column:span 3}.rooms.many>b{grid-column:1/-1;margin-top:8px;font-weight:500;font-size:15px}.rooms.many span{white-space:normal;text-align:center;line-height:1.2}
+/* כניסה: חמ"ל אחד לכל פיקוד, ותגית הזירה */
+.login form:has(.wide){width:min(500px,100%)}.login .rooms.wide{grid-template-columns:repeat(6,1fr)}.login .rooms.wide label:nth-of-type(n){grid-column:span 2}.login .rooms.wide label:nth-of-type(-n+4){grid-column:span 3}
+.zn{display:inline-block;font:500 14px/1.6 'Heebo',Arial,sans-serif;padding:0 9px;margin-inline-end:6px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);white-space:nowrap}
 
 /* מסך שחור */
 #veil{position:fixed;inset:0;z-index:1000;overflow-y:auto;display:grid;place-items:center;padding:24px}

@@ -1,6 +1,6 @@
-// התעבורה בין החמ"לים: המנהלת מורידה לזירות, זירה מדווחת לפיקוד, פיקוד לגדוד, והגדוד מעביר לפיקודים אחרים.
+// התעבורה בין החמ"לים: המנהלת מורידה לפיקוד ידיעה עם שם הזירה שלה, הפיקוד מדווח לגדוד, והגדוד מעביר לפיקודים אחרים.
 // למי מותר לשלוח נקבע בשרת, בקובץ Flow. כאן רק מציגים את מה שהוא מאפשר.
-import { session, get, loaded, status, write, call, onChange, LS, FLOW, flowRooms, flowOn } from './api.js';
+import { session, get, loaded, status, write, call, onChange, LS, FLOW, flowRooms, zonesOf, flowOn } from './api.js';
 import { $, $$, esc, icon, act, open, close, save, toast, twice, empty, loading, hm } from './ui.js';
 import { ago, due, tick, rich, beep, badge, fresh, pickDue, OPENING } from './drop.js';
 import { brief, briefing, title as itemTitle, meta as itemMeta } from './intel.js';
@@ -16,7 +16,9 @@ export const R = id => flowRooms().find(r => r.id === id) || { id, name: id, kin
 export const nameOf = id => R(id).name;
 /** השם המלא, למשל "פיקוד דרום (פלוגה א׳)". */
 export const fullName = id => { const r = R(id); return r.kind === 'bn' ? 'חמ"ל גדודי (מטכ"ל)' : r.kind === 'co' ? `${r.name} (${r.co})` : r.name; };
-const chief = r => r.kind === 'co' ? 'ק. אג"ם פלוגתי' : r.kind === 'ar' ? 'ק. חמ"ל' : '';
+/** הזירות שכתובות בהודעה, לפי השורה "זירה:" או לפי הפרטים של כל ידיעה. */
+export const zonesIn = text => { const known = zonesOf().map(z => z.short), got = [...String(text || '').matchAll(/(?:^|\| )זירה: ([^|\n]+)/gm)].flatMap(m => m[1].split(',').map(x => x.trim())); return known.filter(z => got.includes(z)); };
+export const zoneTags = r => zonesIn(r.text).map(z => `<span class="zn">${esc(z)}</span>`).join('');
 /** המנהלת והחמ"ל הגדודי ביידוע: "דיווח לחמ"ל הגדודי". */
 export const toName = id => id === 'hq' ? 'מנהלת' : id === 'bn' ? 'חמ"ל הגדודי' : nameOf(id);
 export const fromName = id => id === 'hq' ? 'המנהלת' : id === 'bn' ? 'החמ"ל הגדודי' : nameOf(id);
@@ -52,28 +54,28 @@ export function card(r, extra = '') {
     if (!r.seen) b.push(btn('fw-seen', r, 'קיבלנו', 'ack'));
     if (r.kind === UP && open) b.push(btn('fw-ok', r, 'אישור הדיווח', 'go'), btn('fw-fix', r, 'החזרה לתיקון'));
     if (up && r.kind !== JOLT) b.push(btn('fw-up', r, `דיווח ל${esc(toName(up))}`, r.kind !== UP && open ? 'go' : ''));
-    if (low && r.kind !== JOLT) b.push(btn('fw-pass', r, who === 'bn' ? 'העברה לפיקודים' : 'העברה לזירות'));
+    if (low && r.kind !== JOLT) b.push(btn('fw-pass', r, 'העברה לפיקודים'));
   }
   if (back) b.push(btn('fw-again', r, 'תיקון ושליחה מחדש', 'go'));
   if (mine && !r.seen && r.status === F.sent && !r.tmp) b.push(btn('fw-off', r, 'ביטול השליחה', 'txt'));
-  return `<article class="job fj r-${back ? 'fix' : r.kind === JOLT ? 'fix' : r.kind === UP ? 'up' : 'down'}" data-id="${esc(r.id)}"><header><h2>${kindTag(r.kind)} ${esc(r.title || r.kind)}</h2>${chip(r)}</header>
+  return `<article class="job fj r-${back ? 'fix' : r.kind === JOLT ? 'fix' : r.kind === UP ? 'up' : 'down'}" data-id="${esc(r.id)}"><header><h2>${kindTag(r.kind)} ${zoneTags(r)} ${esc(r.title || r.kind)}</h2>${chip(r)}</header>
   <p class="meta"><span>${mine ? 'אל ' + esc(fromName(r.to)) : 'מאת ' + esc(fromName(r.from))}, ${stamp(r)}, ${ago(hm(r.at))}</span>${r.due && open ? `<span>לדווח עד <bdi>${esc(r.due)}</bdi>, ${due(r.due)}</span>` : ''}</p>
   ${r.note && (r.status === F.fix || r.status === F.ok) ? `<div class="fixbox"><b>${r.status === F.fix ? 'מה לתקן' : 'הערה עם האישור'}</b><p class="rich">${rich(r.note)}</p></div>` : ''}
   ${briefing(r.text)}${files(r)}${extra}${b.length ? `<div class="act">${b.join('')}</div>` : ''}</article>`;
 }
-const line = r => `<li><details><summary>${kindTag(r.kind)}<span>${esc(r.title || r.kind)}<small>${r.from === me() ? 'אל ' + esc(fromName(r.to)) : 'מאת ' + esc(fromName(r.from))}, ${stamp(r)}${r.from === me() && r.seen ? `, נקרא ב-<bdi>${esc(r.seen)}</bdi>` : ''}</small></span>${chip(r)}</summary>${card(r)}</details></li>`;
+const line = r => `<li><details><summary>${kindTag(r.kind)}<span>${zoneTags(r)}${esc(r.title || r.kind)}<small>${r.from === me() ? 'אל ' + esc(fromName(r.to)) : 'מאת ' + esc(fromName(r.from))}, ${stamp(r)}${r.from === me() && r.seen ? `, נקרא ב-<bdi>${esc(r.seen)}</bdi>` : ''}</small></span>${chip(r)}</summary>${card(r)}</details></li>`;
 const newest = a => [...a].reverse();
 
 // ---------- המסך של חמ"ל ----------
 export const flowView = {
   want: () => ({ tables: [], flow: true, alert: true }),
   html() {
-    const r = R(me()), up = r.up;
+    const r = R(me());
     if (!loaded(FLOW)) return `<div class="duty">${status.errors[FLOW] || status.state === 'error' ? empty('ההודעות לא נטענו', status.errors[FLOW] || status.msg) : loading}</div>`;
     const all = flowRows().filter(x => x.status !== F.off), open = all.filter(todo), rest = all.filter(x => !todo(x)), got = rest.filter(x => x.to === r.id), out = rest.filter(x => x.from === r.id);
     const rank = x => (x.status === F.fix ? 0 : x.kind === JOLT ? 1 : !x.seen ? 2 : 3);
-    const way = r.kind === 'ar' ? `ידיעות מגיעות מהמנהלת. מנתחים אותן ומדווחים ל${esc(toName(up))}.` : r.kind === 'co' ? 'שתי הזירות מדווחות לכם. אתם מרכזים תמונה אחת ומדווחים לחמ"ל הגדודי.' : 'הפיקודים מדווחים לכם. בונים תמונה אחת, מעבירים כל דבר לפיקודים שהוא נוגע להם, ומדווחים למנהלת.';
-    return `<div class="ph duty"><div><h1>${esc(fullName(r.id))}</h1><p>${chief(r) ? chief(r) + '. ' : ''}${way}</p></div><div class="act"><button class="go" data-act="fw-new">${icon('plus')}${kids(r.id).length ? 'הודעה חדשה' : 'דיווח חדש'}</button></div></div>
+    const way = r.kind === 'co' ? `חמ"ל אחד לשתי הזירות: ${esc(zonesOf(r.id).map(z => z.short).join(', '))}. על כל ידיעה רשום באיזו זירה היא. בונים תמונה אחת ומדווחים לחמ"ל הגדודי.` : 'הפיקודים מדווחים לכם. בונים תמונה אחת, מעבירים כל דבר לפיקודים שהוא נוגע להם, ומדווחים למנהלת.';
+    return `<div class="ph duty"><div><h1>${esc(fullName(r.id))}</h1><p>${way}</p></div><div class="act"><button class="go" data-act="fw-new">${icon('plus')}${kids(r.id).length ? 'הודעה חדשה' : 'דיווח חדש'}</button></div></div>
     <div class="duty">${open.length ? `<h2 class="dh2">לטיפול <small>${open.length}</small></h2><div class="jobs">${[...open].sort((a, b) => rank(a) - rank(b)).map(x => card(x)).join('')}</div>` : empty('אין הודעות שמחכות לטיפול', 'הודעה חדשה תופיע כאן, עם צליל.')}
     ${out.length ? `<h2 class="dh2">מה שלחנו <small>${out.length}</small></h2><ul class="fls">${newest(out).map(line).join('')}</ul>` : ''}
     ${got.length ? `<h2 class="dh2">מה קיבלנו וטופל <small>${got.length}</small></h2><ul class="fls">${newest(got).map(line).join('')}</ul>` : ''}</div>`;
@@ -109,10 +111,9 @@ export function compose({ base, to = [], again } = {}) {
   if (who !== 'hq' && !again) newest(flowRows()).filter(r => r.to === who && r.kind !== JOLT && r.status !== F.off && r !== base).slice(0, 25).forEach(r => put(r, false));
   const old = again && brief(again.text), text0 = LS.get(dk) || (again ? again.text.replace(OPENING, '') : '');
   let files_ = [], kind = TASK, busy = false;
-  const group = r => `<button type="button" class="chip" data-to="${r.id}" aria-pressed="${pick.has(r.id)}">${esc(r.id === up ? toName(up) : r.kind === 'co' ? (who === 'hq' ? 'ק. אג"ם ' : '') + r.short : r.kind === 'ar' ? 'זירת ' + r.short : 'חמ"ל גדודי')}</button>`;
-  const rowsOf = who === 'hq' ? [[all.find(r => r.id === 'bn')], ...all.filter(r => r.kind === 'co').map(c => [c, ...kids(c.id)])] : [all];
-  const d = open(again ? 'תיקון הדיווח' : only || (to.length === 1 && isUp(to[0])) ? `דיווח ל${toName(to[0] || all[0].id)}` : base ? 'העברה' : 'הודעה חדשה', `<form id="fw">
-  ${only ? '' : `<fieldset><legend>אל מי</legend>${rowsOf.map(g => `<div class="chips tog">${g.map(group).join('')}</div>`).join('')}</fieldset>`}
+  const group = r => `<button type="button" class="chip" data-to="${r.id}" aria-pressed="${pick.has(r.id)}">${esc(r.id === up ? toName(up) : r.kind === 'co' ? r.short : 'חמ"ל גדודי')}</button>`;
+    const d = open(again ? 'תיקון הדיווח' : only || (to.length === 1 && isUp(to[0])) ? `דיווח ל${toName(to[0] || all[0].id)}` : base ? 'העברה' : 'הודעה חדשה', `<form id="fw">
+  ${only ? '' : `<fieldset><legend>אל מי</legend><div class="chips tog">${all.map(group).join('')}</div></fieldset>`}
   <fieldset id="fw-k"><legend>סוג ההודעה</legend><div class="seg full">${[[TASK, 'משימה, עם דיווח חזרה'], [NOTE, 'עדכון, לידיעה']].map(([k, n]) => `<label><input type="radio" name="fk" value="${k}"${k === kind ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>
   <label for="fw-n">כותרת</label><input id="fw-n" maxlength="120" required autocomplete="off" value="${esc(again?.title || base?.title || '')}">
   <label for="fw-t" id="fw-l"></label><textarea id="fw-t" rows="${again ? 10 : 6}" maxlength="${limit()}">${esc(text0)}</textarea>

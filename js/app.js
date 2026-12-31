@@ -96,10 +96,11 @@ onChange(() => { if (status.state === 'auth') return login('הסיסמה הוח�
 setInterval(() => { if (inside && !document.hidden) render(); }, 30000);
 
 // ---------- כניסה ----------
-const all = () => flowOn() ? flowRooms().map(r => [r.id, r.name]) : ROOMS, known = id => all().some(r => r[0] === id) && id;
-/** כשהשרת מכיר כניסה לכל זירה: שורה לכל פיקוד, ובה ק. אג"ם ושתי הזירות. */
+const all = () => flowOn() ? flowRooms().map(r => [r.id, r.kind === 'bn' ? 'גדודי (מטכ"ל)' : r.name]) : ROOMS;
+/** קישור ישן לכניסה של זירה, למשל room/c1, פותח את החמ"ל של הפיקוד שלה. */
+const known = id => { const x = String(id || '').replace(/^([a-e])\d$/, '$1'); return all().some(r => r[0] === x) && x; };
 const radio = (id, n, tab) => `<label><input type="radio" name="room" value="${id}"${id === tab ? ' checked' : ''}><span>${esc(n)}</span></label>`;
-const doors = tab => flowOn() ? flowRooms().filter(r => r.kind === 'hq' || r.kind === 'bn').map(r => radio(r.id, r.kind === 'bn' ? 'גדודי (מטכ"ל)' : r.name, tab)).join('') + flowRooms().filter(r => r.kind === 'co').map(c => `<b>${esc(fullName(c.id))}</b>${radio(c.id, 'ק. אג"ם', tab)}${flowRooms().filter(r => r.up === c.id).map(r => radio(r.id, r.short, tab)).join('')}`).join('') : ROOMS.map(([id, n]) => radio(id, n, tab)).join('');
+const doors = tab => all().map(([id, n]) => radio(id, n, tab)).join('');
 function login(msg = '', tab) {
   tab = known(tab) || known(location.hash.match(/^#\/room\/(\w+)/)?.[1]) || known(LS.get('tab')) || 'hq';
   inside = false; stop(); forget(); forgetLive(); quietStaff(); quietDuty(); quietFlow(); last = ''; session.password = ''; session.room = '';
@@ -107,7 +108,7 @@ function login(msg = '', tab) {
   status.state = 'idle';
   menu(false); top.hidden = true;
   main.innerHTML = `<div class="login"><form id="lgn"><img src="img/logo.png" alt="גדוד אלון" width="120" height="120"><h1>בוחן 3</h1>
-  <fieldset class="rooms${flowOn() ? ' many' : ''}"><legend>לאיזה חמ"ל נכנסים?</legend>${doors(tab)}</fieldset>
+  <fieldset class="rooms${flowOn() ? ' wide' : ''}"><legend>לאיזה חמ"ל נכנסים?</legend>${doors(tab)}</fieldset>
   ${session.fixedUrl ? '' : `<label for="in-u">כתובת החיבור</label><input id="in-u" dir="ltr" type="url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(session.url)}" required>`}
   <label for="in-p" id="in-l"></label><input id="in-p" type="password" autocomplete="current-password" required>
   <p class="err" role="alert">${esc(msg)}</p><button class="go">כניסה</button></form></div>`;

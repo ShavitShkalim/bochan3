@@ -4,7 +4,7 @@ import { $, $$, esc, icon, act, change, toast, open, loading } from './ui.js';
 import { ROOMS } from './config.js';
 import { createMap, tint, pale, bright } from './map.js';
 
-export const roomName = id => { const f = flowOn() && id !== 'hq' && flowRooms().find(x => x.id === id); if (f) return f.kind === 'co' ? 'ק. אג"ם ' + f.name : f.name; const r = ROOMS.find(x => x[0] === id); return !r ? '' : r[0].length > 1 ? 'חמ"ל ' + r[1] : r[1]; };
+export const roomName = id => { const f = flowOn() && id !== 'hq' && flowRooms().find(x => x.id === id); if (f) return f.name; const r = ROOMS.find(x => x[0] === id); return !r ? '' : r[0].length > 1 ? 'חמ"ל ' + r[1] : r[1]; };
 let room = 'hq';
 
 /** המפה נבנית פעם אחת וחיה מחוץ לציור של המסך, כדי שרענון לא יאפס אותה. */
@@ -143,7 +143,7 @@ async function passwords() {
   const d = open('סיסמאות החמ"לים', `<div id="pw">${loading}</div>`, true), box = $('#pw', d);
   let list = [], edit = '';
   const paint = () => {
-    box.innerHTML = `<p class="mute">כל סיסמה פותחת רק את המפה ואת המשימות של אותו חמ"ל. חמ"ל מנהלת נכנס עם סיסמת הסגל ורואה הכול.</p><ul class="pw">${list.map(r => `<li><b>${esc(roomName(r.id))}</b>${edit === r.id
+    box.innerHTML = `<p class="mute">כל סיסמה פותחת רק את המסך של אותו חמ"ל. לכל פיקוד חמ"ל אחד, ושתי הזירות נכנסות אליו עם אותה סיסמה. חמ"ל מנהלת נכנס עם סיסמת הסגל ורואה הכול.</p><ul class="pw">${list.map(r => `<li><b>${esc(roomName(r.id))}</b>${edit === r.id
       ? `<form data-id="${r.id}"><input id="pw-n" dir="ltr" minlength="8" maxlength="40" placeholder="ריק: סיסמה אקראית" aria-label="סיסמה חדשה ל${esc(roomName(r.id))}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="go">שמירה</button><button type="button" class="txt" data-x>ביטול</button><small>מי שמחובר עם הסיסמה הקודמת ינותק.</small></form>`
       : `<code dir="ltr">${esc(r.password)}</code><span class="act"><button data-c="${r.id}">${icon('copy')}העתקה</button><button data-l="${r.id}">${icon('link')}קישור</button><button data-e="${r.id}">החלפה</button></span>`}</li>`).join('')}</ul>`;
     const row = id => list.find(r => r.id === id);
@@ -156,12 +156,10 @@ async function passwords() {
     f.onsubmit = async e => {
       e.preventDefault();
       const go = $('.go', f); go.disabled = true; go.textContent = 'שומר';
-      try { const id = f.dataset.id, value = $('#pw-n', f).value.trim(), fresh = /\d$/.test(id) ? await call('flow.passwords', { set: id, value }) : await call('war.password', { room: id, value }); list = list.map(x => fresh.find(y => y.id === x.id) || x); edit = ''; paint(); toast('הסיסמה הוחלפה'); } catch (x) { go.disabled = false; go.textContent = 'שמירה'; toast(x.message, { bad: true }); }
+      try { const id = f.dataset.id, value = $('#pw-n', f).value.trim(), fresh = await call('war.password', { room: id, value }); list = list.map(x => fresh.find(y => y.id === x.id) || x); edit = ''; paint(); toast('הסיסמה הוחלפה'); } catch (x) { go.disabled = false; go.textContent = 'שמירה'; toast(x.message, { bad: true }); }
     };
   };
-  // הסיסמאות של עשר הזירות נשמרות בקובץ Flow, ושל השאר בקובץ War
   try {
-    const [a, b] = await Promise.all([call('war.rooms'), flowOn() ? call('flow.passwords') : []]), ar = id => b.filter(r => r.id[0] === id && id.length === 1);
-    list = a.flatMap(r => [r, ...ar(r.id)]); paint();
+    list = await call('war.rooms'); paint();
   } catch (e) { box.innerHTML = `<div class="empty"><b>הסיסמאות לא נטענו</b><p>${esc(e.code === 'version' ? 'צריך להוסיף את הקובץ War לפרויקט של Google Apps Script ולפרוס גרסה חדשה.' : e.message)}</p></div>`; }
 }
