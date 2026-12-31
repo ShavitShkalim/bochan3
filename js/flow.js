@@ -38,12 +38,26 @@ const files = r => r.files?.length ? `<ul class="fl">${r.files.map(f => `<li>${i
 // ---------- מה דורש טיפול ----------
 const key = () => (crypto.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, '').slice(0, 14);
 /** ידיעות ומשימות פתוחות עד שמדווחים. דיווח שהתקבל פתוח עד שמאשרים או מחזירים. כל השאר עד שמאשרים קבלה. */
-export function todo(r) {
+function waits(r) {
   const who = me();
   if (r.status === F.off) return false;
   if (r.to === who) return r.kind === UP ? r.status !== F.ok && r.status !== F.fix : r.kind === TASK || r.kind === INFO ? who !== 'hq' && r.status !== F.answered : !r.seen;
   return r.from === who && r.status === F.fix && !flowRows().some(x => x.from === who && x.ref === r.id);
 }
+
+// ---------- שני חדרים באותו חמ"ל ----------
+// לכל פיקוד שני חדרים שמחוברים יחד. מה שחדר אחד אישר או דיווח עליו נשאר "לטיפול" בחדר השני עד שגם שם ראו אותו.
+// מה כבר ראו כאן נשמר בדפדפן של המחשב הזה, כי בשביל השרת שני החדרים הם אותו חמ"ל.
+const shared = () => R(me()).kind === 'co', ackKey = () => 'ack.' + me();
+const acks = () => { try { return JSON.parse(LS.get(ackKey()) || 'null'); } catch { return null; } };
+const here = r => !shared() || (acks() || []).includes(r.id);
+function ackHere(id) { if (shared() && id && !here({ id })) LS.set(ackKey(), JSON.stringify([...(acks() || []), id].slice(-600))); }
+/** בכניסה הראשונה במחשב הזה, מה שכבר טופל לא חוזר כחדש. */
+const baseline = () => { if (session.room && loaded(FLOW) && shared() && !acks()) LS.set(ackKey(), JSON.stringify(flowRows().filter(r => r.to === me() && !waits(r)).map(r => r.id).slice(-600))); };
+const drafted = r => !!LS.get(`fd.${me()}.${r.id}.${R(me()).up}`);
+/** טופל בחדר השני, וכאן עוד לא ראו אותו או שיש עליו טיוטה פתוחה. */
+const late = r => shared() && r.to === me() && r.status !== F.off && !r.tmp && !waits(r) && (!here(r) || drafted(r));
+export const todo = r => waits(r) || late(r);
 
 // ---------- כרטיס ----------
 const btn = (a, r, text, cls = '') => `<button class="${cls}" data-act="${a}" data-id="${esc(r.id)}">${text}</button>`;
@@ -51,7 +65,7 @@ const btn = (a, r, text, cls = '') => `<button class="${cls}" data-act="${a}" da
 export function card(r, extra = '') {
   const who = me(), mine = r.from === who, back = mine && r.status === F.fix, up = R(who).up, low = who !== 'hq' && kids(who).length, open = todo(r), b = [];
   if (!r.tmp && !mine) {
-    if (!r.seen) b.push(btn('fw-seen', r, 'קיבלנו', 'ack'));
+    if (!r.seen || !here(r)) b.push(btn('fw-seen', r, r.seen ? 'ראינו' : 'קיבלנו', 'ack'));
     if (r.kind === UP && open) b.push(btn('fw-ok', r, 'אישור הדיווח', 'go'), btn('fw-fix', r, 'החזרה לתיקון'));
     if (up && r.kind !== JOLT) b.push(btn('fw-up', r, `דיווח ל${esc(toName(up))}`, r.kind !== UP && open ? 'go' : ''));
     if (low && r.kind !== JOLT) b.push(btn('fw-pass', r, 'העברה לפיקודים'));
@@ -61,7 +75,7 @@ export function card(r, extra = '') {
   return `<article class="job fj r-${back ? 'fix' : r.kind === JOLT ? 'fix' : r.kind === UP ? 'up' : 'down'}" data-id="${esc(r.id)}"><header><h2>${kindTag(r.kind)} ${zoneTags(r)} ${esc(r.title || r.kind)}</h2>${chip(r)}</header>
   <p class="meta"><span>${mine ? 'אל ' + esc(fromName(r.to)) : 'מאת ' + esc(fromName(r.from))}, ${stamp(r)}, ${ago(hm(r.at))}</span>${r.due && open ? `<span>לדווח עד <bdi>${esc(r.due)}</bdi>, ${due(r.due)}</span>` : ''}</p>
   ${r.note && (r.status === F.fix || r.status === F.ok) ? `<div class="fixbox"><b>${r.status === F.fix ? 'מה לתקן' : 'הערה עם האישור'}</b><p class="rich">${rich(r.note)}</p></div>` : ''}
-  ${briefing(r.text)}${files(r)}${extra}${b.length ? `<div class="act">${b.join('')}</div>` : ''}</article>`;
+  ${!mine && r.seen && !here(r) ? `<p class="unseen">${r.status === F.answered ? 'החדר השני של הפיקוד כבר דיווח על זה. אפשר להוסיף דיווח גם מכאן.' : 'החדר השני של הפיקוד כבר אישר קבלה.'}</p>` : ''}${briefing(r.text)}${files(r)}${extra}${b.length ? `<div class="act">${b.join('')}</div>` : ''}</article>`;
 }
 const line = r => `<li><details><summary>${kindTag(r.kind)}<span>${zoneTags(r)}${esc(r.title || r.kind)}<small>${r.from === me() ? 'אל ' + esc(fromName(r.to)) : 'מאת ' + esc(fromName(r.from))}, ${stamp(r)}${r.from === me() && r.seen ? `, נקרא ב-<bdi>${esc(r.seen)}</bdi>` : ''}</small></span>${chip(r)}</summary>${card(r)}</details></li>`;
 const newest = a => [...a].reverse();
@@ -70,6 +84,7 @@ const newest = a => [...a].reverse();
 export const flowView = {
   want: () => ({ tables: [], flow: true, alert: true }),
   html() {
+    baseline();
     const r = R(me());
     if (!loaded(FLOW)) return `<div class="duty">${status.errors[FLOW] || status.state === 'error' ? empty('ההודעות לא נטענו', status.errors[FLOW] || status.msg) : loading}</div>`;
     const all = flowRows().filter(x => x.status !== F.off), open = all.filter(todo), rest = all.filter(x => !todo(x)), got = rest.filter(x => x.to === r.id), out = rest.filter(x => x.from === r.id);
@@ -147,10 +162,11 @@ export function compose({ base, to = [], again } = {}) {
     let keys;
     try { keys = await uploadAll(files_, t => { go.textContent = t; }); } catch (z) { busy = go.disabled = false; go.textContent = 'שליחה'; return err(z.message); }
     const till = when();
+    if (base) ackHere(base.id);
     close();
     const p = save(send([...pick].map(id => ({ to: id, kind: isUp(id) ? UP : kind, title: name, text: body, ref: (again || base)?.id || '', files: keys, ...(!isUp(id) && kind === TASK && { due: till }) }))), pick.size === 1 ? `נשלח אל ${fromName([...pick][0])}` : `נשלח ל-${pick.size} חמ"לים`);
     // הטיוטה נמחקת רק אחרי שהשרת אישר
-    if (await p) LS.set(dk, '');
+    if (await p) { LS.set(dk, ''); render(); }
   };
   if (old || !base) $('#fw-n', d).focus(); else x.focus();
 }
@@ -169,7 +185,7 @@ function fixForm(r) {
 const on = f => b => { const r = flowRow(b.dataset.id); if (r && !r.tmp) f(r, b); };
 act({
   'fw-new': () => compose({ to: me() === 'hq' || kids(me()).length ? [] : [R(me()).up] }),
-  'fw-seen': on(r => save(mark(r, 'seen'), `${fromName(r.from)} ${r.from === 'hq' ? 'רואה' : 'יראה'} שההודעה התקבלה`)),
+  'fw-seen': on(r => { ackHere(r.id); if (r.seen) { dark(); return render(true); } return save(mark(r, 'seen'), `${fromName(r.from)} ${r.from === 'hq' ? 'רואה' : 'יראה'} שההודעה התקבלה`); }),
   'fw-up': on(r => compose({ base: r, to: [R(me()).up] })), 'fw-pass': on(r => compose({ base: r })),
   'fw-again': on(r => compose({ base: r, to: [r.to], again: r })),
   'fw-ok': on(r => save(mark(r, 'ok'), 'הדיווח אושר')), 'fw-fix': on(fixForm),
@@ -191,10 +207,11 @@ document.body.append(veil);
 let shown = '';
 /** מכסה את כל המסך כל עוד המנהלת לא שחררה. הקפצות מוצגות מעליו. נשמר בדפדפן, כדי שרענון או ניתוק לא יחזירו את המסך. */
 function dark() {
+  baseline();
   if (!session.room || !session.password || !flowOn()) { veil.hidden = true; shown = ''; return; }
   const d = get(FLOW);
   if (d) LS.set('dark', d.dark ? session.room : '');
-  const on = d ? d.dark : LS.get('dark') === session.room, jolts = (d?.rows || []).filter(r => r.kind === JOLT && r.to === session.room && r.status !== F.off && !r.seen);
+  const on = d ? d.dark : LS.get('dark') === session.room, jolts = (d?.rows || []).filter(r => r.kind === JOLT && r.to === session.room && r.status !== F.off && (!r.seen || !here(r)));
   const h = on || jolts.length ? `${on ? '<div class="vl-f"><img src="img/iran.svg" alt=""></div>' : ''}<div class="vl-j">${jolts.map(r => `<article>${`<header><b>הקפצה</b>${stamp(r)}</header>`}<h2>${esc(r.title)}</h2><div class="rich">${rich(r.text)}</div><button class="go" data-act="fw-seen" data-id="${esc(r.id)}">קיבלנו, יוצאים לביצוע</button></article>`).join('')}</div>${on ? '<small class="vl-x">תרגיל</small>' : ''}` : '';
   if (h !== shown) {
     veil.innerHTML = shown = h; veil.className = on ? 'on' : 'pop'; veil.hidden = !h;
@@ -210,6 +227,7 @@ onChange(() => {
   if (!flowOn()) return;
   if (session.room) dark();
   if (!loaded(FLOW)) return;
+  baseline();
   const wait = flowRows().filter(r => !r.tmp && todo(r)), hit = news(wait.map(r => r.id + '|' + (r.status === F.fix ? 'fix' : '')));
   if (session.room) badge(wait.length);
   if (!hit.length) return;
