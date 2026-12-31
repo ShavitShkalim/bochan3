@@ -65,7 +65,7 @@ function histPanel() {
 }
 
 /** הסיסמאות עצמן נטענות רק בלחיצה, כדי שלא יופיעו על מסך שפתוח ליד צוערים. */
-const passPanel = () => `<section class="pn"><div class="hd"><h2>כניסה לחמ"לים</h2><button data-act="mpass">${icon('key')}סיסמאות</button></div><p class="mute">סיסמה וקישור כניסה לגדוד, לכל ק. אג"ם פלוגתי ולכל זירה.</p></section>`;
+const passPanel = () => `<section class="pn"><div class="hd"><h2>כניסה לחמ"לים</h2><button class="txt" data-act="mpass">${icon('key')}סיסמאות</button></div><p class="mute">סיסמה וקישור כניסה לגדוד, לכל ק. אג"ם פלוגתי ולכל זירה.</p></section>`;
 
 export const home = {
   want: () => ({ tables: [...wants, DEC, LOG, HIST, marksWant], events: true }),
