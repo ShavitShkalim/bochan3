@@ -113,7 +113,7 @@ const HOLD = '<div id="mp"></div>';
 export const mapsView = {
   want: () => ({ tables: [], war: room }),
   enter([id]) { room = ROOMS.some(r => r[0] === id) ? id : 'hq'; },
-  html: () => `<h1 class="vh">מפות</h1><div class="mbar"><nav class="seg" aria-label="חמ&quot;לים">${ROOMS.map(([id, n]) => `<a id="mt-${id}" href="#/maps/${id}"${id === room ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav><div class="act end"><a class="btn" href="#/tables/data/${encodeURIComponent('זירות במפה')}">${icon('table')}<span>עריכת הפיקודים</span></a><button data-act="mpass">${icon('key')}<span>סיסמאות</span></button></div></div>${HOLD}`,
+  html: () => `<h1 class="vh">מפות</h1><div class="mbar"><nav class="seg" aria-label="חמ&quot;לים">${ROOMS.map(([id, n]) => `<a id="mt-${id}" href="#/maps/${id}"${id === room ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav><div class="act end"><a class="btn" href="#/tables/data/${encodeURIComponent('זירות במפה')}">${icon('table')}<span>עריכת הפיקודים</span></a></div></div>${HOLD}`,
   after: mount
 };
 /** המפה של חמ"ל שנכנס עם הסיסמה שלו. */

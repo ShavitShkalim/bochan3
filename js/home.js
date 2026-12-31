@@ -64,10 +64,13 @@ function histPanel() {
   return `<section class="pn"><div class="hd"><h2>שינויים אחרונים</h2></div><ul class="hist">${t.rows.slice(0, 7).map(r => `<li>${face(v(r, 'מי'))}<div><b>${esc(v(r, 'מי'))}</b> <span>${esc(v(r, 'פעולה'))} ב${esc(v(r, 'טבלה'))}</span><p>${esc(v(r, 'פירוט'))}</p></div><time>${esc(ago(v(r, 'זמן')))}</time></li>`).join('')}</ul></section>`;
 }
 
+/** הסיסמאות עצמן נטענות רק בלחיצה, כדי שלא יופיעו על מסך שפתוח ליד צוערים. */
+const passPanel = () => `<section class="pn"><div class="hd"><h2>כניסה לחמ"לים</h2><button data-act="mpass">${icon('key')}סיסמאות</button></div><p class="mute">סיסמה וקישור כניסה לגדוד, לכל ק. אג"ם פלוגתי ולכל זירה.</p></section>`;
+
 export const home = {
   want: () => ({ tables: [...wants, DEC, LOG, HIST, marksWant], events: true }),
   after(first) { if (first) placed = false; if (!placed && loaded('events')) { placed = true; focusAxis(); } },
-  html: () => hero(events()) + `<div class="wrap duo"><div>${taskPanel()}</div><div>${logPanel()}${decPanel()}${histPanel()}</div></div>`
+  html: () => hero(events()) + `<div class="wrap duo"><div>${taskPanel()}</div><div>${passPanel()}${logPanel()}${decPanel()}${histPanel()}</div></div>`
 };
 
 const dec = n => { const t = table(...DEC); return [t, t?.rows.find(r => t.val(r, 'מס׳') === n)]; };
