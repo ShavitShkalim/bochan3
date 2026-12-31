@@ -43,6 +43,9 @@ function prepare(topo, near, far, names, relief) {
   // חלוקת פיקוד העורף: המרכז, וכל מה שסביבו
   const mid = /^נפת (תל אביב|השרון|פתח תקווה)$/, rest = group['ישראל (ללא הצפון והדרום)'] || [];
   group['מרכז הארץ'] = rest.filter(g => mid.test(g.properties.n)); group['סביב המרכז'] = rest.filter(g => !mid.test(g.properties.n));
+  // חלוקת פיקוד הדרום בתוך ישראל: מה שמול הרצועה, ומה שמול סיני
+  const south = group['דרום ישראל'] || [], negev = g => g.properties.n.startsWith('נפת באר שבע');
+  group['העוטף הדרומי'] = south.filter(g => !negev(g)); group['הנגב והערבה'] = south.filter(negev);
   const home = new Set(Object.keys(group).filter(n => group[n].every(g => g.properties.il || na(g) === 'יו"ש')));
   const latlng = r => r.map(([x, y]) => [y, x]);
   const lines = (src, k) => (src[k] || []).map(a => pack(unzip(a, src.q))), lakes = src => src.lakes.map(r => r.map(a => latlng(unzip(a, src.q))));
@@ -158,6 +161,8 @@ export const tint = (name, i) => COLORS[name] || (/^#[0-9a-f]{6}$/i.test(name) ?
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 /** אותו צבע, בהיר יותר: כך מסומן שטח האויב של אותה זירה. */
 export const pale = c => '#' + rgb(c).map(v => Math.round(v + (255 - v) * .4).toString(16).padStart(2, '0')).join('');
+/** אותו צבע, כהה יותר: כך נבדלת הזירה השנייה של אותו פיקוד. */
+export const deep = c => '#' + rgb(c).map(v => Math.round(v * .62).toString(16).padStart(2, '0')).join('');
 /** האם סימון על הצבע הזה צריך להיות כהה. */
 export const bright = c => { const [r, g, b] = rgb(c); return r * .3 + g * .59 + b * .11 > 150; };
 

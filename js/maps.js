@@ -2,7 +2,7 @@
 import { session, flowOn, flowRooms, call, get, status, onChange, warKey, LS } from './api.js';
 import { $, $$, esc, icon, act, change, toast, open, loading } from './ui.js';
 import { ROOMS } from './config.js';
-import { createMap, tint, pale, bright } from './map.js';
+import { createMap, tint, pale, deep, bright } from './map.js';
 
 export const roomName = id => { const f = flowOn() && id !== 'hq' && flowRooms().find(x => x.id === id); if (f) return f.name; const r = ROOMS.find(x => x[0] === id); return !r ? '' : r[0].length > 1 ? 'חמ"ל ' + r[1] : r[1]; };
 let room = 'hq';
@@ -27,10 +27,11 @@ const zones = () => (data()?.zones || []).map((z, i) => {
   z.parts.forEach(p => parts.set(p.name, [...(parts.get(p.name) || []), ...p.areas]));
   return { name: z.name, color: tint(z.color, i), parts: [...parts].map(([name, areas]) => ({ name, areas })) };
 });
-/** מה שאפשר לסמן בנפרד: בכל גזרה, השטח שבישראל והשטח שמעבר לגבול. האויב בצבע הזירה, בהיר יותר. */
+/** מה שאפשר לסמן בנפרד: בכל זירה, השטח שבישראל והשטח שמעבר לגבול. לכל זירה גוון משלה של צבע הפיקוד, והאויב באותו גוון, בהיר יותר. */
 const bits = zs => zs.flatMap(z => {
   const own = z.parts.some(p => p.areas.some(map.home));
-  return z.parts.flatMap(p => SIDES.map(([s]) => ({ id: [z.name, p.name, s].join('/'), z: z.name, p: p.name, s, color: s === 'e' && own ? pale(z.color) : z.color, areas: p.areas.filter(n => map.has(n) && map.home(n) === (s === 'i')) })).filter(b => b.areas.length));
+  const names = z.parts.map(p => p.name).filter(n => n !== z.name), shade = p => names.indexOf(p.name) % 2 === 1 ? deep(z.color) : z.color;
+  return z.parts.flatMap(p => SIDES.map(([s]) => ({ id: [z.name, p.name, s].join('/'), z: z.name, p: p.name, s, color: s === 'e' && own ? pale(shade(p)) : shade(p), areas: p.areas.filter(n => map.has(n) && map.home(n) === (s === 'i')) })).filter(b => b.areas.length));
 });
 const hidden = () => { try { return new Set(JSON.parse(LS.get('layers.' + room) || '[]')); } catch { return new Set(); } };
 const hide = set => { LS.set('layers.' + room, set.size ? JSON.stringify([...set]) : ''); draw(); };
